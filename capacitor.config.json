@@ -3,10 +3,13 @@
   "appName": "Farol Oculto",
   "webDir": "dist",
   "server": {
-    "androidScheme": "https"
+    "url": "https://jogo-production-707dda28.up.railway.app",
+    "androidScheme": "https",
+    "errorPath": "index.html"
   },
   "android": {
     "backgroundColor": "#07090c",
-    "adjustMarginsForEdgeToEdge": "force"
+    "adjustMarginsForEdgeToEdge": "force",
+    "appendUserAgent": "FarolOcultoApp/0"
   }
 }

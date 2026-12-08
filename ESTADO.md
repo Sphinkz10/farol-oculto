@@ -175,3 +175,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Elenco novo: separador Liga/Hegemonia, linha a explicar cada fação, lista com retrato e valores, e ficha completa (`src/ui/Ficha.tsx`, textos em `src/data/elenco.ts`): história, papel, como jogar, com quem combina, cuidado com quem, o que são Comando e Intriga. Também mostra os 4 comandantes rivais.
 - A mesma ficha abre ao tocar num líder durante o jogo e no botão «Ficha» da escolha de tripulação (Sangue Novo).
 - Prova: `scripts/navbar.py` confirma a barra visível em 9 ecrãs a 360×640 e 412×915; capturas em `evidencia/nav/`.
+
+## 2026-12-08 — App Android atualiza-se sozinha
+- Problema: o APK levava o jogo lá dentro, por isso cada melhoria pedia reinstalar.
+- Agora a app Capacitor abre o jogo a partir do site (`server.url`); se não houver rede, abre a cópia guardada no APK (`errorPath`). Cada publicação no Railway chega à app na próxima vez que é aberta.
+- O APK só se recompila quando muda a parte nativa (config, ícones, assinatura). A casca identifica-se no user agent (`FarolOcultoApp/N`); se houver casca nova, o Início mostra «Atualizar», que descarrega pelo GitHub (abre no navegador do telemóvel).
+- Quem tem uma versão antiga tem de instalar o APK novo uma última vez.

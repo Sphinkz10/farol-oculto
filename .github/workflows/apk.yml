@@ -3,7 +3,9 @@ name: APK Android
 on:
   push:
     branches: [main]
-    paths-ignore: ['public/farol-oculto.apk', 'public/apk.json', 'docs/**', 'ESTADO.md', 'evidencia/**']
+    # A app carrega o jogo do site, por isso as mudanças do jogo chegam sem APK novo.
+    # Só se compila um APK quando muda a parte nativa.
+    paths: ['capacitor.config.json', 'resources/**', '.github/workflows/apk.yml', 'ci/**']
   workflow_dispatch:
 permissions:
   contents: write
@@ -28,6 +30,7 @@ jobs:
           npx vite build 2>&1 | tee ci-logs/vite.log
       - name: Projeto Android
         run: |
+          sed -i "s#FarolOcultoApp/0#FarolOcultoApp/${GITHUB_RUN_NUMBER}#" capacitor.config.json
           npx cap add android 2>&1 | tee ci-logs/cap.log
           npx --yes @capacitor/assets@3 generate --android --assetPath resources --iconBackgroundColor '#07090c' --splashBackgroundColor '#07090c' 2>&1 | tee ci-logs/assets.log
           npx cap sync android 2>&1 | tee -a ci-logs/cap.log
@@ -50,7 +53,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk public/farol-oculto.apk
           SIZE=$(stat -c%s public/farol-oculto.apk)
-          echo "{\"version\":\"1.${GITHUB_RUN_NUMBER}\",\"bytes\":${SIZE},\"date\":\"$(date -u +%Y-%m-%d)\",\"commit\":\"${GITHUB_SHA::7}\"}" > public/apk.json
+          echo "{\"version\":\"1.${GITHUB_RUN_NUMBER}\",\"shell\":${GITHUB_RUN_NUMBER},\"bytes\":${SIZE},\"date\":\"$(date -u +%Y-%m-%d)\",\"commit\":\"${GITHUB_SHA::7}\"}" > public/apk.json
           git config user.name "farol-ci"; git config user.email "ci@farol-oculto.invalid"
           git add public/farol-oculto.apk public/apk.json
           git commit -m "APK Android 1.${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"

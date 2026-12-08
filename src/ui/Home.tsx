@@ -2,6 +2,7 @@
 import { CAMPAIGN, totalStars } from '../data/campanha';
 import { BIOS, STAT_HELP, FACTION_HELP } from '../data/elenco';
 import { Ficha, Pips } from './Ficha';
+import { AppUpdate } from './AppUpdate';
 import { PERSONAS } from '../engine/bot';
 import { MapThumb } from './MapThumb';
 import { I, Ico, IconId } from './icons';
@@ -84,6 +85,7 @@ function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTra
       </div>
       <div className="title-block"><h1>Farol<br />Oculto</h1><div className="sub"><i />Estratégia nas estrelas<i /></div></div>
       <div className="home-stack">
+        <AppUpdate />
         {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
         <button className="week" onClick={() => onWeekly(w.seed)}><span className="led c" /><span><b>Galáxia da semana</b><span>Todos jogam o mesmo mapa · {w.daysLeft === 1 ? 'último dia' : `${w.daysLeft} dias`}</span></span><span className="code">{formatCode(galaxyCode(w.seed))}</span></button>
         <div className="tiles">
