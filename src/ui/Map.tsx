@@ -83,17 +83,17 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
       </defs>
       <g transform={`translate(${W / 2 + tf.x} ${H / 2 + tf.y}) scale(${tf.k}) translate(${-W / 2} ${-H / 2})`} style={{ transition: drag.current ? 'none' : 'transform .25s ease' }}>
         {/* pintura: três faixas calmas, uma por região */}
-        <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="#0d1319" />
-        <rect x={-200} y={202} width={W + 400} height={170} fill="#101920" />
+        <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="#12284a" />
+        <rect x={-200} y={202} width={W + 400} height={170} fill="#163158" />
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#neb2)" opacity=".5" />
         {STARS.map((st, i) => <circle key={i} cx={st.x} cy={st.y} r={st.s * 0.8} fill="#dfe8ee" opacity={st.o * 0.6} />)}
         {([['interior', 18], ['media', 220], ['orla', 512]] as const).map(([r, y]) => (
-          <text key={r} x={-6} y={y} fontFamily="Nunito" fontWeight="800" fontSize={11 * ui} fill={signalRegion === r ? '#91E6DD' : '#5d7182'}>{REGIONS[r]}{signalRegion === r ? ' · sinal' : ''}</text>
+          <text key={r} x={-6} y={y} fontFamily="Nunito" fontWeight="800" fontSize={11 * ui} fill={signalRegion === r ? '#91E6DD' : '#8fb0c9'}>{REGIONS[r]}{signalRegion === r ? ' · sinal' : ''}</text>
         ))}
         {/* rotas */}
         {routes.map(([a, b]) => {
           const hot = selected && sources && ((a.id === selected && sources.has(b.id)) || (b.id === selected && sources.has(a.id)));
-          return <line key={a.id + b.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#91E6DD' : '#2f4252'} strokeWidth={hot ? 2.5 : 1.6} strokeLinecap="round" />;
+          return <line key={a.id + b.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#91E6DD' : '#4a6f95'} strokeWidth={hot ? 2.5 : 1.6} strokeLinecap="round" />;
         })}
         {/* sistemas */}
         {SYSTEMS.map(s => {

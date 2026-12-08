@@ -6,6 +6,7 @@ import { LEADERS } from '../data/regras';
 import { PortraitArt, TeamEmblem } from './portraits';
 import { Lume } from './art';
 import { Hero } from './hero';
+import { TileArt, StoryArt } from './scenes';
 import { Sheet, Toggle, Info } from './kit';
 import { Settings } from './FarolGame';
 import { savedName, rememberName } from './net';
@@ -48,17 +49,18 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
 function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining }: { resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void }) {
   return (
     <>
-      <div className="hero-wrap">
+      <div className="hero-wrap small">
         <Hero height="100%" />
-        <div className="hero-title"><span className="k">Uma caça entre estrelas</span><h1>Farol Oculto</h1></div>
+        <div className="hero-title"><h1>Farol Oculto</h1></div>
       </div>
       <div className="home-actions">
-        {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
-        {!tutorialDone && !resume && <button className="resume train" onClick={onTraining}><Lume size={40} /><span className="tx"><b>Primeira vez? Faz o treino</b></span><span className="go">Treinar</span></button>}
-        <button className="btn wide" onClick={onFriends} disabled={!online}>Jogar com amigos</button>
-        <button className="btn sec wide" onClick={onSolo}>Jogar a solo</button>
+        {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar ▸</span></button>}
+        <div className="tiles">
+          <button className={`tile treino ${tutorialDone ? '' : 'wide'}`} onClick={onTraining}><TileArt kind="treino" /><span>{tutorialDone ? 'Treino' : 'Começa aqui: treino'}</span></button>
+          <button className="tile solo" onClick={onSolo}><TileArt kind="solo" /><span>Jogar a solo</span></button>
+          <button className="tile amigos" onClick={onFriends} disabled={!online}><TileArt kind="amigos" /><span>Com amigos</span></button>
+        </div>
         <button className="linkish center" onClick={onCode} disabled={!online}>Tenho um código de sala</button>
-        {!online && <p className="foot-note">Jogar com amigos funciona no endereço público do jogo.</p>}
       </div>
     </>
   );
@@ -94,6 +96,7 @@ const LESSONS: { id: string; title: string; line: string; mode?: Mode; body: Rea
 
 function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTraining: () => void }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [story, setStory] = useState(false);
   const L = LESSONS.find(l => l.id === open);
   return (
     <div className="page">
@@ -103,6 +106,7 @@ function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTrain
         <span className="tx"><b>Partida de treino</b></span>
         <span className={`badge ${tutorialDone ? 'done' : ''}`}>{tutorialDone ? 'Feito' : '5 min'}</span>
       </button>
+      <button className="lesson" onClick={() => setStory(true)}><span className="ic"><Lume size={36} /></span><span className="tx"><b>Como se joga, em 3 imagens</b></span></button>
       <p className="sec-t">Regras ilustradas</p>
       {LESSONS.map(l => (
         <button key={l.id} className="lesson" onClick={() => setOpen(l.id)}>
@@ -110,6 +114,7 @@ function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTrain
           <span className="tx"><b>{l.title}</b></span>
         </button>
       ))}
+      {story && <div className="story-over"><Story onDone={() => setStory(false)} onTrain={() => { setStory(false); onTraining(); }} /></div>}
       {L && <Sheet title={L.title} onClose={() => setOpen(null)} foot={<button className="btn wide" onClick={() => setOpen(null)}>Percebi</button>}>{L.body}</Sheet>}
     </div>
   );
@@ -160,5 +165,31 @@ function Opcoes({ settings, setSettings, onResetTutorial, version }: { settings:
       <button className="btn sec wide" onClick={onResetTutorial}>Repetir as dicas da Lume</button>
       <p className="foot-note">Farol Oculto · versão {version}<br />Arte vetorial original · Lilita One e Nunito (SIL Open Font License)</p>
     </div>
+  );
+}
+
+const STORY = [
+  { t: 'A Liga esconde o Farol', s: 'Só tu sabes onde fica.' },
+  { t: 'A Hegemonia caça-o', s: 'Sondas e sinais apertam o cerco.' },
+  { t: 'Acende a esperança ou toma o Farol', s: 'Seis rondas para decidir.' },
+];
+/** História de abertura: três imagens, uma frase cada. */
+export function Story({ onDone, onTrain }: { onDone: () => void; onTrain: () => void }) {
+  const [i, setI] = useState(0);
+  const last = i === STORY.length - 1;
+  return (
+    <section className="scr story">
+      <div className="story-top"><button className="linkish" onClick={onDone}>Saltar</button></div>
+      <div className="story-main" key={i}>
+        <StoryArt step={i} />
+        <h2>{STORY[i].t}</h2>
+        <p>{STORY[i].s}</p>
+      </div>
+      <div className="dots">{STORY.map((_, k) => <i key={k} className={k === i ? 'on' : ''} />)}</div>
+      <div className="actions">
+        <button className="btn sec" onClick={() => (i ? setI(i - 1) : onDone())}>{i ? 'Voltar' : 'Depois'}</button>
+        <button className="btn" onClick={() => (last ? onTrain() : setI(i + 1))}>{last ? 'Jogar o treino' : 'Seguinte'}</button>
+      </div>
+    </section>
   );
 }

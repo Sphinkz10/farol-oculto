@@ -9,7 +9,8 @@ import { Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle, Info } from './kit';
 import { useNet, PubRoom, savedRoom, savedName, rememberName } from './net';
 import { sound } from './sound';
-import { Home, Tab } from './Home';
+import { Home, Tab, Story } from './Home';
+import { ModeArt, SkyBg } from './scenes';
 
 type Screen = { k: 'menu' } | { k: 'mode'; friends: boolean } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
 interface Solo { match: Match; seat: number; settings: Settings; coach?: boolean }
@@ -27,6 +28,8 @@ export default function App() {
   const net = useNet(hosted);
   const [tab, setTab] = useState<Tab>('inicio');
   const [tutorialDone, setTutorialDone] = useState(() => { try { return localStorage.getItem('farol-tutorial') === '1'; } catch { return false; } });
+  const [storySeen, setStorySeen] = useState(() => { try { return localStorage.getItem('farol-story') === '1'; } catch { return true; } });
+  const closeStory = () => { setStorySeen(true); try { localStorage.setItem('farol-story', '1'); } catch { /* */ } };
   const finishTutorial = () => { setTutorialDone(true); try { localStorage.setItem('farol-tutorial', '1'); } catch { /* */ } };
   useEffect(() => { sound.setOn(settings.sound); }, [settings.sound]);
   useEffect(() => { if (net.room && screen.k === 'join') setScreen({ k: 'room' }); }, [net.room]);
@@ -46,7 +49,8 @@ export default function App() {
   const soloLive = solo && !winnerOf(solo.match) ? solo : null;
   const resume = net.room && savedRoom() ? { label: `Sala ${net.room.code}`, detail: net.room.status === 'playing' ? `${MODES[net.room.mode].name} · partida a decorrer` : `${MODES[net.room.mode].name} · à espera de jogadores`, go: () => go({ k: 'room' }) }
     : soloLive ? { label: soloLive.coach ? 'Partida de treino' : `${MODES[soloLive.match.mode].name} contra bots`, detail: `Ronda ${soloLive.match.mode === 'equipas' ? soloLive.match.farol!.round : soloLive.match.rotas!.round} de 6`, go: () => go({ k: 'solo' }) } : null;
-  if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
+  if (screen.k === 'menu' && !storySeen && !invite) body = <Story onDone={closeStory} onTrain={() => { closeStory(); try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }} />;
+  else if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
     settings={settings} setSettings={s => { setSettings(s); if (solo) { const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); } }}
     onFriends={() => go({ k: 'mode', friends: true })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })}
     onTraining={() => { try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }}
@@ -65,7 +69,8 @@ export default function App() {
     else if (net.room.status === 'playing' && net.sv) body = <OnlineGame room={net.room} sv={net.sv} net={net} settings={settings} setSettings={setSettings} onExit={() => go({ k: 'menu' })} />;
     else body = <RoomScreen room={net.room} err={net.err} online={net.online} send={net.send} onLeave={() => { net.leave(); go({ k: 'menu' }); }} />;
   } else body = <Waiting text="A carregar…" onBack={() => go({ k: 'menu' })} />;
-  return <div id="app">{body}</div>;
+  const menuish = screen.k !== 'solo' && !(screen.k === 'room' && net.room?.status === 'playing');
+  return <div id="app" className={menuish ? 'menuish' : ''}>{menuish && <SkyBg />}{body}</div>;
 }
 
 function Waiting({ text, onBack }: { text: string; onBack: () => void }) {
@@ -90,8 +95,8 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: 
         {friends && <div className="field"><div className="lbl">O teu nome</div><input className="inp" value={name} maxLength={24} onChange={e => setName(e.target.value)} placeholder="Como te vão ver na sala" /></div>}
         <div className="field"><div className="lbl">Modo</div>
           <div className="opts">{(Object.keys(MODES) as Mode[]).map(m => (
-            <button key={m} className="opt" aria-pressed={mode === m} onClick={() => { setMode(m); sound.select(); }}>
-              <ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b></span><Info title={MODES[m].name}><p>{MODES[m].line}</p><p className="lead-in">{MODES[m].win}</p></Info>
+            <button key={m} className="opt mode-card" aria-pressed={mode === m} onClick={() => { setMode(m); sound.select(); }}>
+              <span className="mart"><ModeArt mode={m} /></span><span className="tx"><b>{MODES[m].name}</b></span><Info title={MODES[m].name}><p>{MODES[m].line}</p><p className="lead-in">{MODES[m].win}</p></Info>
             </button>))}</div>
         </div>
         <div className="field"><div className="lbl">Lugares</div>
