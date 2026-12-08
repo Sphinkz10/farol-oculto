@@ -1,4 +1,5 @@
 // Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
+import { CAMPAIGN, totalStars } from '../data/campanha';
 import { MapThumb } from './MapThumb';
 import { I, Ico, IconId } from './icons';
 import { INSTALLED, NATIVE } from './origin';
@@ -29,7 +30,7 @@ export interface Resume { label: string; detail: string; go: () => void }
 const TabIcon: Record<Tab, React.ReactNode> = { inicio: I.home, academia: I.book, elenco: I.crew, feitos: I.medal, opcoes: I.cog };
 const TABS: [Tab, string][] = [['inicio', 'Início'], ['academia', 'Academia'], ['elenco', 'Elenco'], ['feitos', 'Feitos'], ['opcoes', 'Opções']];
 
-export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme, onWeekly }: {
+export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme, onWeekly, onCampaign, turns = 0 }: { turns?: number; onCampaign: () => void;
   tab: Tab; setTab: (t: Tab) => void; resume: Resume | null; online: boolean; tutorialDone: boolean; settings: Settings; setSettings: (s: Settings) => void;
   onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void; onWeekly: (seed: number) => void;
 }) {
@@ -37,7 +38,7 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
   return (
     <section className="scr home">
       <div className="home-body">
-        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} onWeekly={onWeekly} onProfile={() => setTab('feitos')} onOptions={() => setTab('opcoes')} />}
+        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} onWeekly={onWeekly} onCampaign={onCampaign} turns={turns} onProfile={() => setTab('feitos')} onOptions={() => setTab('opcoes')} />}
         {tab === 'feitos' && <Feitos />}
         {tab === 'academia' && <Academia tutorialDone={tutorialDone} onTraining={onTraining} />}
         {tab === 'elenco' && <Elenco />}
@@ -63,7 +64,7 @@ export function weekly(now = new Date()) {
   return { seed: h >>> 0, daysLeft: 7 - day };
 }
 
-function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining, onWeekly, onProfile, onOptions }: { resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onWeekly: (seed: number) => void; onProfile: () => void; onOptions: () => void }) {
+function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining, onWeekly, onProfile, onOptions, onCampaign, turns }: { turns: number; onCampaign: () => void; resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onWeekly: (seed: number) => void; onProfile: () => void; onOptions: () => void }) {
   const p = loadProfile(); const L = levelOf(p.xp); const w = weekly();
   return (
     <>
@@ -77,7 +78,8 @@ function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTra
         {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
         <button className="week" onClick={() => onWeekly(w.seed)}><span className="led c" /><span><b>Galáxia da semana</b><span>Todos jogam o mesmo mapa · {w.daysLeft === 1 ? 'último dia' : `${w.daysLeft} dias`}</span></span><span className="code">{formatCode(galaxyCode(w.seed))}</span></button>
         <div className="tiles">
-          <button className="tile amigos" onClick={onFriends} disabled={!online}><span className="ti">{I.crew}</span><span className="k">{online ? 'Salas online' : 'Sem ligação'}</span><span className="cap">Com amigos</span></button>
+          <button className="tile campanha" onClick={onCampaign}><span className="ti">{I.star}</span><span className="k">{totalStars() ? `${totalStars()} de ${CAMPAIGN.length * 3} estrelas` : `${CAMPAIGN.length} missões contra rivais com estilo`}</span><span className="cap">Campanha</span></button>
+          <button className="tile amigos" onClick={onFriends} disabled={!online}><span className="ti">{I.crew}</span><span className="k">{!online ? 'Sem ligação' : turns ? (turns === 1 ? 'É a tua vez numa sala' : `A tua vez em ${turns} salas`) : 'Salas online'}</span>{turns > 0 && <span className="badge-n">{turns}</span>}<span className="cap">Com amigos</span></button>
           <button className="tile treino" onClick={onTraining}><span className="ti">{I.book}</span><span className="k">{tutorialDone ? 'Guiado' : 'Começa aqui'}</span><span className="cap">Treino</span></button>
         </div>
         <button className="btn wide play-big" onClick={onSolo}>Jogar<small>contra bots</small></button>
@@ -208,27 +210,31 @@ function Opcoes({ settings, setSettings, onResetTutorial, version, theme, setThe
   );
 }
 
-const STORY = [
-  { t: 'A Liga esconde o Farol', s: 'Só tu sabes onde fica.' },
-  { t: 'A Hegemonia caça-o', s: 'Sondas e sinais apertam o cerco.' },
-  { t: 'Acende a esperança ou toma o Farol', s: 'Seis rondas para decidir.' },
+const STORY: { t: string; s: string; art?: number; cast?: string[]; steps?: boolean }[] = [
+  { t: 'A Orla está a apagar-se', s: 'A Hegemonia Carmesim governa o Anel Interior e cobra tudo aos mundos da Orla. Só uma luz resiste: o Farol.', art: 0 },
+  { t: 'A Liga Livre', s: 'Pilotas, contrabandistas e cartógrafas escondem o Farol, a base que reúne a resistência, e acendem a Esperança sistema a sistema.', cast: ['ilda', 'bento', 'mira'] },
+  { t: 'A Hegemonia Carmesim', s: 'Prefeitos, almirantes e comissárias caçam o Farol com sondas, sinais imperfeitos e frotas.', cast: ['oren', 'vexa', 'ines'] },
+  { t: 'Cada ronda, três passos', s: 'Planeias em segredo, ages à vez com o rival e, no balanço, contam-se planos, reforços e sondas.', steps: true },
+  { t: 'Como se ganha', s: 'A Liga ganha com 10 de Esperança ou se o Farol aguentar 6 rondas. A Hegemonia ganha se o encontrar e tomar.', art: 2 },
+  { t: 'Escolhe o teu lado', s: 'O treino guiado mostra-te tudo numa partida a sério, passo a passo. Demora 5 minutos.', art: 1 },
 ];
-/** História de abertura: três imagens, uma frase cada. */
 export function Story({ onDone, onTrain }: { onDone: () => void; onTrain: () => void }) {
   const [i, setI] = useState(0);
-  const last = i === STORY.length - 1;
+  const st = STORY[i]; const last = i === STORY.length - 1;
   return (
     <section className="scr story">
-      <div className="story-top"><button className="linkish" onClick={onDone}>Saltar</button></div>
+      <div className="story-top"><span className="lbl">{i + 1} / {STORY.length}</span><button className="linkish" onClick={onDone}>Saltar</button></div>
       <div className="story-main" key={i}>
-        <StoryArt step={i} />
-        <h2>{STORY[i].t}</h2>
-        <p>{STORY[i].s}</p>
+        {st.art !== undefined && <StoryArt step={st.art} />}
+        {st.cast && <div className="story-cast">{st.cast.map(id => <div key={id} className="plate"><PortraitArt id={id} size={104} /><b>{LEADERS.find(l => l.id === id)!.name.split(' ')[0]}</b><span>{LEADERS.find(l => l.id === id)!.title}</span></div>)}</div>}
+        {st.steps && <div className="story-steps">{([['1', 'Planear', 'Em segredo: missões ou reserva', I.key], ['2', 'Agir', 'À vez: revelar, mover, travar', I.ship], ['3', 'Balanço', 'Planos, naves, sondas e sinal', I.radar]] as const).map(([n, t, d, ic]) => <div key={n} className="plate"><span className="n">{n}</span><span className="ic">{ic}</span><span><b>{t}</b><br /><span>{d}</span></span></div>)}</div>}
+        <h2>{st.t}</h2>
+        <p>{st.s}</p>
       </div>
       <div className="dots">{STORY.map((_, k) => <i key={k} className={k === i ? 'on' : ''} />)}</div>
       <div className="actions">
-        <button className="btn sec" onClick={() => (i ? setI(i - 1) : onDone())}>{i ? 'Voltar' : 'Depois'}</button>
-        <button className="btn" onClick={() => (last ? onTrain() : setI(i + 1))}>{last ? 'Jogar o treino' : 'Seguinte'}</button>
+        <button className="btn sec" onClick={() => (last ? onDone() : i ? setI(i - 1) : onDone())}>{last ? 'Menu' : i ? 'Voltar' : 'Depois'}</button>
+        <button className="btn" onClick={() => (last ? onTrain() : setI(i + 1))}>{last ? 'Treino guiado' : 'Seguinte'}</button>
       </div>
     </section>
   );

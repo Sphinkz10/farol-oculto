@@ -489,6 +489,8 @@ export interface View {
   map: MapDef; closed: string[];
   /** v2: os meus planos (secretos), quantos tem o rival, os cumpridos (públicos) e o balanço da ronda. */
   myPlans: string[]; rivalPlans: number; plansDone: Record<Faction, string[]>; rs: Record<Faction, RoundStats>; v2: boolean;
+  /** Só no fim: tudo o que estava escondido, para a revelação. */
+  reveal?: { farol: string | null; log: GameEvent[]; plans: Record<Faction, string[]>; probes: string[]; sweeps: Intel[]; signals: Intel[] };
 }
 export function viewFor(s: GameState, me: Faction): View {
   const hide = me === 'heg' && !s.farolRevealed && !s.winner && !!s.farol;
@@ -512,5 +514,6 @@ export function viewFor(s: GameState, me: Faction): View {
     hopeGoal: s.hopeGoal, exp: s.exp, roster: structuredClone(s.roster), blocked: { ...s.blocked }, usedOnce: [...s.usedOnce],
     map: s.map ?? CLASSIC, closed: [...(s.closed ?? [])],
     myPlans: [...(s.plans?.[me] ?? [])], rivalPlans: s.plans?.[rival].length ?? 0, plansDone: structuredClone(s.plansDone ?? { liga: [], heg: [] }), rs: structuredClone(s.rs ?? blankRS()), v2: !!s.plans,
+    reveal: s.winner ? { farol: s.farol, log: s.log.map(e => ({ ...e })), plans: structuredClone(s.plans ?? { liga: [], heg: [] }), probes: s.intel.heg.filter(i => i.kind === 'sonda').map(i => i.system!), sweeps: s.intel.heg.filter(i => i.kind === 'varrimento').map(i => ({ ...i })), signals: s.intel.heg.filter(i => i.kind === 'sinal').map(i => ({ ...i })) } : undefined,
   };
 }

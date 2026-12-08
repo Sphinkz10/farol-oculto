@@ -2,7 +2,7 @@
 // Usado igual pelo cliente (solo) e pelo servidor (salas). A versão das regras fica guardada na partida.
 import { Faction, other, LEADERS } from '../data/regras';
 import { GameState, Action, View, newGame, apply, viewFor, leadersOf } from './game';
-import { decide, Difficulty } from './bot';
+import { decide, Difficulty, PersonaId } from './bot';
 import { MapKind, mapFor } from '../data/mapas';
 import { CState, CAction, CView, newContracts, applyC, viewC, botC, TEAMS } from './contratos';
 
@@ -40,7 +40,7 @@ export const MODES: Record<Mode, { name: string; line: string; win: string; layo
 };
 
 export interface Match {
-  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; exp?: boolean; map?: MapKind; mapSeed?: number | null;
+  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; persona?: PersonaId; exp?: boolean; map?: MapKind; mapSeed?: number | null;
   farol?: GameState; owners?: Record<string, number>; partial?: Record<number, Record<string, string>>;
   rotas?: CState;
 }
@@ -65,8 +65,8 @@ function owners(seats: Seat[], roster?: Record<Faction, string[]>): Record<strin
   return o;
 }
 
-export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind; mapSeed?: number | null } = {}): Match {
-  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, exp: !!opts.exp && mode === 'equipas', map: opts.map ?? 'classico', mapSeed: opts.map === 'aleatorio' ? opts.mapSeed ?? null : null };
+export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind; mapSeed?: number | null; persona?: PersonaId } = {}): Match {
+  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, ...(opts.persona && opts.persona !== 'estratega' ? { persona: opts.persona } : {}), exp: !!opts.exp && mode === 'equipas', map: opts.map ?? 'classico', mapSeed: opts.map === 'aleatorio' ? opts.mapSeed ?? null : null };
   const map = mapFor(m.map, seed, m.mapSeed);
   if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp, map }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
   else m.rotas = newContracts(mode, seed, seats.map(s => s.team), seats.map(s => s.name), map);
@@ -119,6 +119,26 @@ export function viewMatch(m: Match, seat: number): SeatView {
   return { mode: m.mode, seat, team, seats: m.seats, v: viewC(m.rotas!, seat), version: m.version };
 }
 
+/** Este lugar tem de jogar agora? Serve para a lista de partidas e para os avisos. */
+export function awaiting(m: Match, seat: number): boolean {
+  if (winnerOf(m) || m.seats[seat]?.bot) return false;
+  return awaitingView(viewMatch(m, seat));
+}
+export function awaitingView(sv: SeatView): boolean {
+  if (sv.v.winner) return false;
+  const seat = sv.seat;
+  if (sv.mode !== 'equipas') return !sv.v.winner && !sv.v.submitted.includes(seat);
+  const v = sv.v; const f = sv.team as Faction;
+  switch (v.phase) {
+    case 'draft': return sv.captain && !v.roster[f].length;
+    case 'farol': return f === 'liga' && sv.captain;
+    case 'assign': return !sv.submitted && !v.sealed[f] && sv.myLeaders.length > 0;
+    case 'oppose': return !!v.pending && v.pending.faction !== f;
+    case 'command': return v.turn === f && !v.passed[f];
+    default: return false;
+  }
+}
+
 /** Próxima jogada de um lugar bot, ou null. Para fações sem humanos o bot joga a fação inteira. */
 export function botStep(m: Match): { seat: number; action: MatchAction } | null {
   if (m.mode !== 'equipas') {
@@ -128,7 +148,7 @@ export function botStep(m: Match): { seat: number; action: MatchAction } | null 
   for (const f of ['liga', 'heg'] as Faction[]) {
     if (factionHumans(m, f).length) continue;
     const seat = m.seats.findIndex(s => s.team === f);
-    const a = decide(viewFor(m.farol!, f), m.seed ^ 0x5eed, m.diff);
+    const a = decide(viewFor(m.farol!, f), m.seed ^ 0x5eed, m.diff, m.persona);
     if (a) return { seat, action: a.type === 'assign' ? a : a };
   }
   return null;

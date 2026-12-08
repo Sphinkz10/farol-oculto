@@ -1,13 +1,13 @@
 // Navegação: abertura (ponte de comando) → modo → sala → partida, a solo ou com amigos.
 import React, { useEffect, useMemo, useState } from 'react';
-import { createMatch, applyMatch, viewMatch, botStep, winnerOf, Match, Mode, MODES, MatchAction, Seat } from '../engine/modes';
+import { createMatch, applyMatch, viewMatch, botStep, winnerOf, awaitingView, Match, Mode, MODES, MatchAction, Seat } from '../engine/modes';
 import { TEAMS } from '../engine/contratos';
 import { Action } from '../engine/game';
 import { FarolGame, Settings } from './FarolGame';
 import { RotasGame, teamColor } from './RotasGame';
 import { Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle, Info } from './kit';
-import { useNet, PubRoom, savedRoom, savedName, rememberName } from './net';
+import { useNet, PubRoom, savedRoom, savedName, rememberName, notifyTurn, notifyState, setNotify, MyRoom, forgetRoom } from './net';
 import { sound } from './sound';
 import { Home, Tab, Story } from './Home';
 import { ModeArt } from './scenes';
@@ -15,12 +15,16 @@ import { MapThumb } from './MapThumb';
 import { MapKind, MAP_KINDS, parseGalaxyCode, galaxyCode, formatCode, generateMap } from '../data/mapas';
 import { savedGalaxies } from './galaxias';
 import { recordGame } from './perfil';
+import { resetTutorial } from './Tutorial';
 import { ORIGIN } from './origin';
 import { I } from './icons';
 import { CosmosSky, ThemeId, THEMES } from './cosmos';
+import { Campanha, CampEnd } from './Campanha';
+import { CAMPAIGN, Scenario, goalsMet, saveStars, unlocked } from '../data/campanha';
+import { PERSONAS, PersonaId } from '../engine/bot';
 
-type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean; galaxy?: number | null } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
-interface Solo { match: Match; seat: number; settings: Settings; coach?: boolean }
+type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean; galaxy?: number | null } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' } | { k: 'camp' };
+interface Solo { match: Match; seat: number; settings: Settings; coach?: boolean; camp?: string }
 const SK = 'farol-solo-v2';
 const loadSolo = (): Solo | null => { try { const s = localStorage.getItem(SK); return s ? JSON.parse(s) : null; } catch { return null; } };
 const saveSolo = (s: Solo | null) => { try { s ? localStorage.setItem(SK, JSON.stringify(s)) : localStorage.removeItem(SK); } catch { /* */ } };
@@ -51,23 +55,29 @@ export default function App() {
   const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings, coach = false, exp = false, map: MapKind = 'aleatorio', galaxy: number | null = null) => {
     const L = MODES[mode].layouts.find(l => l.id === layout)!;
     const seats: Seat[] = L.teams.map((team, i) => ({ name: i === mySeat ? 'Tu' : `Bot ${i + 1}`, bot: i !== mySeat, team }));
-    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff, { exp: exp && !coach, map: coach ? 'classico' : map, mapSeed: galaxy }), seat: mySeat, settings: s, coach };
+    const sv: Solo = { match: createMatch(mode, seats, coach ? 4242 : (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff, { exp: exp && !coach, map: coach ? 'classico' : map, mapSeed: galaxy, persona: coach ? undefined : s.persona }), seat: mySeat, settings: s, coach };
     setSolo(sv); saveSolo(sv); setSettings(s); go({ k: 'solo' });
+  };
+  const startCampaign = (sc: Scenario) => {
+    const seats: Seat[] = (['liga', 'heg'] as const).map(team => ({ name: team === sc.side ? 'Tu' : PERSONAS[sc.persona].name, bot: team !== sc.side, team }));
+    const sv: Solo = { match: createMatch('equipas', seats, sc.seed, sc.diff, { exp: sc.exp, map: sc.map, mapSeed: sc.mapSeed ?? null, persona: sc.persona }), seat: sc.side === 'liga' ? 0 : 1, settings, camp: sc.id };
+    setSolo(sv); saveSolo(sv); go({ k: 'solo' });
   };
 
   let body: React.ReactNode;
   const soloLive = solo && !winnerOf(solo.match) ? solo : null;
   const resume = net.room && savedRoom() ? { label: `Sala ${net.room.code}`, detail: net.room.status === 'playing' ? `${MODES[net.room.mode].name} · partida a decorrer` : `${MODES[net.room.mode].name} · à espera de jogadores`, go: () => go({ k: 'room' }) }
-    : soloLive ? { label: soloLive.coach ? 'Partida de treino' : `${MODES[soloLive.match.mode].name} contra bots`, detail: `Ronda ${soloLive.match.mode === 'equipas' ? soloLive.match.farol!.round : soloLive.match.rotas!.round} de 6`, go: () => go({ k: 'solo' }) } : null;
-  if (screen.k === 'menu' && !storySeen && !invite && sharedGalaxy === null) body = <Story onDone={closeStory} onTrain={() => { closeStory(); try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }} />;
+    : soloLive ? { label: soloLive.coach ? 'Partida de treino' : soloLive.camp ? `Campanha · ${CAMPAIGN.find(c => c.id === soloLive.camp)?.title}` : `${MODES[soloLive.match.mode].name} contra bots`, detail: `Ronda ${soloLive.match.mode === 'equipas' ? soloLive.match.farol!.round : soloLive.match.rotas!.round} de 6`, go: () => go({ k: 'solo' }) } : null;
+  if (screen.k === 'menu' && !storySeen && !invite && sharedGalaxy === null) body = <Story onDone={closeStory} onTrain={() => { closeStory(); resetTutorial(); startSolo('equipas', '1x1', 0, settings, true); }} />;
   else if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
     settings={settings} setSettings={s => { setSettings(s); if (solo) { const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); } }}
     theme={theme} setTheme={setTheme}
-    onFriends={() => go({ k: 'friends' })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })} onWeekly={seed => go({ k: 'mode', friends: false, galaxy: seed })}
-    onTraining={() => { try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }}
-    onResetTutorial={() => { try { localStorage.removeItem('farol-coach'); localStorage.removeItem('farol-tutorial'); } catch { /* */ } setTutorialDone(false); }}
+    onFriends={() => go({ k: 'friends' })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })} onWeekly={seed => go({ k: 'mode', friends: false, galaxy: seed })} onCampaign={() => go({ k: 'camp' })} turns={net.mine?.filter(r => r.yourTurn).length ?? 0}
+    onTraining={() => { resetTutorial(); startSolo('equipas', '1x1', 0, settings, true); }}
+    onResetTutorial={() => { resetTutorial(); try { localStorage.removeItem('farol-tutorial'); } catch { /* */ } setTutorialDone(false); }}
     version={(import.meta as any).env?.VITE_APP_VERSION ?? 'web'} />;
-  else if (screen.k === 'friends') body = <FriendsHub onBack={() => go({ k: 'menu' })} onCreate={() => go({ k: 'mode', friends: true })} err={net.err} online={net.online}
+  else if (screen.k === 'camp') body = <Campanha onBack={() => go({ k: 'menu' })} onPlay={startCampaign} />;
+  else if (screen.k === 'friends') body = <FriendsHub mine={net.mine} refresh={net.refreshMine} onOpen={code => { net.send({ t: 'join', code, name: savedName() || 'Comandante' }); go({ k: 'room' }); }} onBack={() => go({ k: 'menu' })} onCreate={() => go({ k: 'mode', friends: true })} err={net.err} online={net.online}
     onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); setScreen({ k: 'join', code }); }} />;
   else if (screen.k === 'mode') body = <ModeScreen key={`${screen.friends}-${screen.galaxy ?? ''}`} initialGalaxy={screen.galaxy} friends={screen.friends} settings={settings} onBack={() => go({ k: 'menu' })}
     onSolo={startSolo} onCreate={(mode, layout, diff, name, exp, map, galaxy) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name, exp, map, mapSeed: galaxy }); go({ k: 'room' }); }} />;
@@ -76,7 +86,8 @@ export default function App() {
   else if (screen.k === 'solo' && solo) body = <SoloGame key={solo.match.seed} solo={solo} settings={settings} onCoachDone={finishTutorial}
     setSettings={s => { setSettings(s); const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); }}
     onChange={m => { const n = { ...solo, match: m }; setSolo(n); saveSolo(winnerOf(m) ? null : n); }}
-    onExit={() => go({ k: 'menu' })} onRematch={() => go({ k: 'mode', friends: false })} />;
+    onExit={() => go({ k: solo.camp ? 'camp' : 'menu' })} onRematch={() => { const sc = CAMPAIGN.find(c => c.id === solo.camp); if (sc) startCampaign(sc); else go({ k: 'mode', friends: false }); }}
+    onNextCamp={startCampaign} />;
   else if (screen.k === 'room') {
     if (!net.room) body = <Waiting text={net.online === 'on' ? 'A abrir a sala…' : 'A ligar ao servidor…'} onBack={() => { net.leave(); go({ k: 'menu' }); }} />;
     else if (net.room.status === 'playing' && net.sv) body = <OnlineGame room={net.room} sv={net.sv} net={net} settings={settings} setSettings={setSettings} onExit={() => go({ k: 'menu' })} />;
@@ -91,12 +102,14 @@ function Waiting({ text, onBack }: { text: string; onBack: () => void }) {
 }
 
 // ================= Com amigos: criar ou entrar =================
-function FriendsHub({ onBack, onCreate, onJoin, err, online }: { onBack: () => void; onCreate: () => void; onJoin: (c: string, n: string) => void; err: string | null; online: string }) {
+function FriendsHub({ onBack, onCreate, onJoin, err, online, mine, refresh, onOpen }: { mine: MyRoom[] | null; refresh: () => void; onOpen: (code: string) => void; onBack: () => void; onCreate: () => void; onJoin: (c: string, n: string) => void; err: string | null; online: string }) {
   const [code, setCode] = useState(''); const [name, setName] = useState(savedName());
+  useEffect(() => { if (online === 'on') refresh(); }, [online]);
   return (
     <section className="scr">
       <div className="bar"><button className="icon-btn" onClick={onBack} aria-label="Voltar">{Icon.back}</button><h2>Com amigos</h2><span /></div>
       <div className="form hub">
+        <MyRooms mine={mine} onOpen={onOpen} />
         <button className="hub-card criar" onClick={onCreate}><span className="big" style={{ color: 'var(--acc)' }}>{I.ship}</span><span style={{ display: 'grid' }}>Criar sala<span className="lbl" style={{ fontSize: 10 }}>Convida por link ou código</span></span></button>
         <div className="console">
           <div className="c-head"><h3>Entrar com código</h3></div>
@@ -107,6 +120,29 @@ function FriendsHub({ onBack, onCreate, onJoin, err, online }: { onBack: () => v
         </div>
       </div>
     </section>
+  );
+}
+
+function MyRooms({ mine, onOpen }: { mine: MyRoom[] | null; onOpen: (code: string) => void }) {
+  const [, force] = useState(0); const [hidden, setHidden] = useState<string[]>([]);
+  const ns = notifyState();
+  const list = (mine ?? []).filter(r => !hidden.includes(r.code)).sort((a, b) => Number(b.yourTurn) - Number(a.yourTurn) || b.updated - a.updated);
+  if (!list.length) return null;
+  const ago = (t: number) => { const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'agora' : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
+  return (
+    <div className="console my-rooms">
+      <div className="c-head"><h3>As tuas partidas</h3></div>
+      {list.map(r => (
+        <div key={r.code} className={`myroom ${r.yourTurn ? 'turn' : ''}`}>
+          <button className="mr-main" onClick={() => onOpen(r.code)}>
+            <span className="tx"><b>Sala {r.code}</b><span>{MODES[r.mode].name}{r.others.length ? ` · com ${r.others.slice(0, 3).join(', ')}` : ''}</span></span>
+            <span className={`st ${r.yourTurn ? 'go' : ''}`}>{r.status === 'ended' ? (r.won ? 'Ganhaste' : 'Terminada') : r.status === 'lobby' ? 'Na sala' : r.yourTurn ? 'A tua vez' : `Ronda ${r.round} · ${ago(r.updated)}`}</span>
+          </button>
+          {r.status === 'ended' && <button className="icon-btn sm" aria-label={`Esquecer a sala ${r.code}`} onClick={() => { forgetRoom(r.code); setHidden([...hidden, r.code]); }}>{Icon.close}</button>}
+        </div>
+      ))}
+      {ns !== 'unsupported' && <Toggle label="Avisar quando for a minha vez" hint={ns === 'blocked' ? 'Os avisos estão bloqueados nas definições do navegador' : 'Com a app aberta em segundo plano'} on={ns === 'on'} onChange={async v => { await setNotify(v); force(x => x + 1); }} />}
+    </div>
   );
 }
 
@@ -143,6 +179,9 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate, initialGalaxy
           <div className="seg wrap" role="group">{myTeams.map(t => <button key={t} aria-pressed={L.teams[seat] === t} onClick={() => setSeat(L.teams.indexOf(t))}>{mode === 'guerra' ? TEAMS[t].name : t === 'liga' ? 'Liga Livre' : 'Hegemonia'}</button>)}</div>
         </div>}
         <MapPicker value={map} galaxy={galaxy} onChange={pickMap} />
+        {!friends && mode === 'equipas' && <div className="field"><div className="lbl">Comandante rival</div>
+          <div className="rivals" role="group" aria-label="Comandante rival">{(Object.keys(PERSONAS) as PersonaId[]).map(id => <button key={id} className="rival" aria-pressed={(s.persona ?? 'estratega') === id} onClick={() => { setS({ ...s, persona: id }); sound.select(); }}><b>{PERSONAS[id].name}</b><span>{PERSONAS[id].line}</span></button>)}</div>
+        </div>}
         {mode === 'equipas' && <div className="exp-toggle"><Toggle label="Expansão Sangue Novo" hint="" on={exp} onChange={setExp} /></div>}
         <button className="linkish" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Menos opções' : 'Mais opções: bots, som e animações'}</button>
         {more && <div className="field" style={{ display: 'grid', gap: 8 }}>
@@ -267,16 +306,31 @@ function SetupSheet({ room, onClose, send }: { room: PubRoom; onClose: () => voi
 }
 
 // ================= Partidas =================
-function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch, onCoachDone }: { solo: Solo; settings: Settings; setSettings: (s: Settings) => void; onChange: (m: Match) => void; onExit: () => void; onRematch: () => void; onCoachDone: () => void }) {
+function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch, onCoachDone, onNextCamp }: { onNextCamp: (sc: Scenario) => void; solo: Solo; settings: Settings; setSettings: (s: Settings) => void; onChange: (m: Match) => void; onExit: () => void; onRematch: () => void; onCoachDone: () => void }) {
   const [m, setM] = useState(solo.match); const [paused, setPaused] = useState(false); const [err, setErr] = useState<string | null>(null);
+  const [prev, setPrev] = useState<Match | null>(null); // última jogada minha que ainda se pode desfazer
   const sv = useMemo(() => viewMatch(m, solo.seat), [m]);
-  const act = (a: MatchAction) => { try { const n = applyMatch(m, solo.seat, { ...a, id: `${a.type}-${Math.random().toString(36).slice(2, 9)}` } as MatchAction); setM(n); onChange(n); setErr(null); } catch (e) { setErr((e as Error).message); } };
+  const logLen = (x: Match) => x.mode === 'equipas' ? x.farol!.log.length : x.rotas!.log.length;
+  const act = (a: MatchAction) => {
+    try {
+      const n = applyMatch(m, solo.seat, { ...a, id: `${a.type}-${Math.random().toString(36).slice(2, 9)}` } as MatchAction);
+      // só se desfaz o que não lançou dados nem revelou nada escondido
+      const fresh = n.mode === 'equipas' ? n.farol!.log.slice(logLen(m)) : [];
+      const luck = fresh.some(e => ['tentativa', 'combate', 'sonda', 'sinal', 'revelar-farol', 'renovacao', 'fim'].includes(e.kind)) || a.type === 'reveal' || a.type === 'oppose' || a.type === 'placeFarol' || a.type === 'draft';
+      setPrev(n.mode === 'equipas' && !solo.coach && !luck ? m : null);
+      setM(n); onChange(n); setErr(null);
+    } catch (e) { setErr((e as Error).message); }
+  };
   useEffect(() => {
     if (paused || winnerOf(m)) return; const st = botStep(m); if (!st) return;
-    const t = setTimeout(() => { const n = applyMatch(m, st.seat, st.action); setM(n); onChange(n); }, settings.brief ? 200 : 650);
+    const quick = (st.action as { type: string }).type === 'pass' || (st.action as { type: string }).type === 'assign';
+    const t = setTimeout(() => { const n = applyMatch(m, st.seat, st.action); setPrev(null); setM(n); onChange(n); }, prev ? 2200 : settings.brief ? 200 : quick ? 300 : 700);
     return () => clearTimeout(t);
   }, [m, paused]);
-  return <GameFrame recKey={`solo-${m.seed}-${solo.seat}`} sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} />;
+  return <>
+    <GameFrame recKey={`solo-${m.seed}-${solo.seat}`} sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} camp={CAMPAIGN.find(c => c.id === solo.camp)} onNextCamp={onNextCamp} />
+    {prev && !winnerOf(m) && <button className="undo" onClick={() => { setM(prev); onChange(prev); setPrev(null); sound.select(); }}><span className="ic">{I.back}</span>Desfazer</button>}
+  </>;
 }
 
 function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: PubRoom; sv: ReturnType<typeof viewMatch>; net: ReturnType<typeof useNet>; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
@@ -287,6 +341,8 @@ function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: Pu
   const [missed] = useState(() => { try { const s = localStorage.getItem(key); const n = s === null ? last : Number(s); return log.filter(e => e.seq > n); } catch { return []; } });
   const [showMissed, setShowMissed] = useState(missed.length > 0);
   useEffect(() => { try { localStorage.setItem(key, String(last)); } catch { /* */ } }, [last]);
+  const myTurn = awaitingView(sv);
+  useEffect(() => { if (myTurn) notifyTurn(room.code, `Sala ${room.code}. Os outros estão à tua espera.`); }, [myTurn, last]);
   return <>
     {net.online !== 'on' && <div className="offline" role="status">Sem ligação · a tentar voltar ao teu lugar</div>}
     <GameFrame recKey={`online-${room.code}-${room.games}`} online sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={() => net.send({ t: 'rematch' })} err={net.err} />
@@ -296,15 +352,19 @@ function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: Pu
   </>;
 }
 
-function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone, recKey, online }: { recKey?: string; online?: boolean; sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
+function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone, recKey, online, camp, onNextCamp }: { camp?: Scenario; onNextCamp?: (sc: Scenario) => void; recKey?: string; online?: boolean; sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
   const [pause, setPause] = useState(false);
   const [toast, setToast] = useState<{ xp: number; feats: string[] } | null>(null);
   useEffect(() => { document.body.className = sv.team === 'heg' ? 'f-heg' : 'f-liga'; }, [sv.team]);
   const ended = !!sv.v.winner;
+  const met = useMemo(() => camp && ended && sv.mode === 'equipas' ? goalsMet(camp, sv.v) : null, [ended]);
+  useEffect(() => { if (camp && met) saveStars(camp.id, met); }, [met]);
+  const ci = camp ? CAMPAIGN.indexOf(camp) : -1; const next = ci >= 0 && met?.[0] && CAMPAIGN[ci + 1] && unlocked(ci + 1) ? CAMPAIGN[ci + 1] : null;
+  const endExtra = camp && met ? <CampEnd sc={camp} met={met} onNext={next && onNextCamp ? () => onNextCamp(next) : undefined} /> : undefined;
   useEffect(() => { if (!ended || !recKey) return; const r = recordGame(sv, recKey, { online, coach }); if (r) { setToast({ xp: r.xp, feats: r.feats.map(f => f.name) }); const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); } }, [ended]);
   return <>
     {sv.mode === 'equipas'
-      ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} />
+      ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} endExtra={endExtra} rematchLabel={camp ? 'Repetir' : undefined} />
       : <RotasGame sv={sv} act={act} onPause={() => { setPause(true); onBlock?.(true); }} onRematch={onRematch} onExit={onExit} />}
     {err && !/vez|fase/i.test(err) && <div className="toast-err" role="alert">{err}</div>}
     {toast && <div className="toast" role="status"><span className="led" /><span><b>+{toast.xp} de experiência</b><br /><span>{toast.feats.length ? `Feito pronto: ${toast.feats.join(', ')}` : 'Vê a tua patente em Feitos'}</span></span></div>}

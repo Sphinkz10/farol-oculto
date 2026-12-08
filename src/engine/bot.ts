@@ -12,6 +12,17 @@ export type Difficulty = 'cadete' | 'veterano';
 /** Pesos afinados com scripts/sim-v2.ts. */
 export const TUNE = { hegPlan: 0.8, ligaPlan: 1.4 };
 
+/** Estilos dos comandantes rivais. Mudam os pesos do bot, não as regras. */
+export type PersonaId = 'estratega' | 'lamina' | 'farejador' | 'arquiteta';
+export interface Persona { id: PersonaId; name: string; line: string; aggr: number; hunt: number; plan: number; mission: number }
+export const PERSONAS: Record<PersonaId, Persona> = {
+  estratega: { id: 'estratega', name: 'Comodoro Aurel', line: 'Equilibrado. Pesa cada jogada.', aggr: 0, hunt: 1, plan: 1, mission: 0 },
+  lamina: { id: 'lamina', name: 'Capitã Sorva', line: 'Agressiva. Ataca sempre que tem vantagem.', aggr: 1.6, hunt: 0.9, plan: 0.6, mission: -0.5 },
+  farejador: { id: 'farejador', name: 'Mestre Ilo', line: 'Caçador. Segue cada rasto e varre muito.', aggr: 0.2, hunt: 1.6, plan: 0.7, mission: 0.5 },
+  arquiteta: { id: 'arquiteta', name: 'Doutora Velan', line: 'Paciente. Joga pelos planos secretos.', aggr: -0.5, hunt: 0.9, plan: 2.2, mission: 0.8 },
+};
+let P: Persona = PERSONAS.estratega;
+
 function hashStr(str: string): number { let h = 2166136261 >>> 0; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 function mkRng(seed: number) { let t = seed >>> 0; return () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), t | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -36,7 +47,8 @@ export function belief(v: View): Record<string, number> {
   return w;
 }
 
-export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Action | null {
+export function decide(v: View, seed: number, diff: Difficulty = 'veterano', persona: PersonaId = 'estratega'): Action | null {
+  P = PERSONAS[persona] ?? PERSONAS.estratega;
   const me = v.me; const r = mkRng(hashStr(JSON.stringify({ ...v, log: v.log.length })) ^ seed);
   const noise = diff === 'cadete' ? 0.35 : 0.08;
   const pick = <T>(opts: { a: T; s: number }[]): T | null => {
@@ -77,9 +89,9 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Ac
     // missões por revelar
     for (const mid of Object.keys(v.myOrders).filter(m => !v.revealed.includes(m))) {
       const m = MIS[mid];
-      if (m.target === 'none') { acts.push({ a: { type: 'reveal', faction: me, mission: mid }, s: 5 }); continue; }
+      if (m.target === 'none') { acts.push({ a: { type: 'reveal', faction: me, mission: mid }, s: 5 + P.mission }); continue; }
       const t = bestMissionTarget(v, mid);
-      if (t) acts.push({ a: { type: 'reveal', faction: me, mission: mid, target: t }, s: 5 });
+      if (t) acts.push({ a: { type: 'reveal', faction: me, mission: mid, target: t }, s: 5 + P.mission });
     }
     // ativações
     const res = reserve(v, me).sort((a, b) => b.comando - a.comando);
@@ -87,7 +99,7 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Ac
       const leader = res[0];
       for (const t of activationTargets(v, me)) for (const src of moveSources(v, me, t)) {
         const sc = me === 'heg' ? scoreHegMove(v, t, src) : scoreLigaMove(v, t, src);
-        if (sc > 0.4) acts.push({ a: { type: 'activate', faction: me, leader: leader.id, target: t, source: src }, s: sc });
+        if (sc > 0.4 - P.aggr * 0.15) acts.push({ a: { type: 'activate', faction: me, leader: leader.id, target: t, source: src }, s: sc });
       }
     }
     return pick(acts) ?? { type: 'pass', faction: me };
@@ -118,7 +130,7 @@ function plan(v: View, r: () => number, diff: Difficulty): Record<string, string
     const b = belief(v); const cands = Object.values(b).filter(x => x > 0.02).length;
     if (avail.has('inquisicao') && cands > 2) put('inquisicao', 'tobias');
     const top = free()[0];
-    if (v.hope >= 3 && rnd() > 0.4) { /* guarda o melhor em Intriga para se opor */ } else if (cands > 1 && top?.intriga) put('varrimento', top.id);
+    if (v.hope >= 3 && rnd() > 0.4 && P.hunt <= 1) { /* guarda o melhor em Intriga para se opor */ } else if (cands > 1 && top?.intriga) put('varrimento', top.id);
     if (v.myPlans.includes('varredura') && cands > 1) put('varrimento', free().find(l => l.intriga > 0)?.id);
     if (v.myPlans.includes('mao') && missionTargets(v, MIS.repressao).length) put('repressao', free().filter(l => l.intriga > 0).sort((a, b) => a.comando - b.comando)[0]?.id);
     const sec = free().filter(l => l.intriga > 0).sort((a, b) => a.comando - b.comando)[0];
@@ -180,25 +192,25 @@ function bestMissionTarget(v: View, mid: string): string | null {
 
 function scoreHegMove(v: View, t: string, src: string): number {
   const b = belief(v); const n = v.ships[src].heg; let s = 0;
-  for (const [c, w] of Object.entries(b)) s += w * (M(v).dist[src][c] - M(v).dist[t][c]) * 1.6;
-  s += (b[t] ?? 0) * 8;
+  for (const [c, w] of Object.entries(b)) s += w * (M(v).dist[src][c] - M(v).dist[t][c]) * 1.6 * P.hunt;
+  s += (b[t] ?? 0) * 8 * P.hunt;
   const liga = v.ships[t].liga;
-  if (liga > 0) s += n > liga + 1 ? 2 + liga : -3;
+  if (liga > 0) s += n > liga + 1 ? 2 + liga + P.aggr : -3 + Math.max(0, P.aggr) * (n > liga ? 1.5 : 0);
   if (src === 'coroa' && n <= 2) s -= 0.6;
   if (v.loyalty[src] === 'heg' && v.ships[src].heg <= n && (b[t] ?? 0) < 0.25 && v.round < 5) s -= 0.9; // não deixar sistemas leais vazios à mercê da Propaganda
   if (n === 1) s -= 0.5;
   if (v.round >= RULES.maxRounds - 1 && v.hope >= v.hopeGoal - 1) s += liga > 0 ? 1 : 0;
-  if (liga === 0) s += (planWants(v)[t] ?? 0) * TUNE.hegPlan;
+  if (liga === 0) s += (planWants(v)[t] ?? 0) * TUNE.hegPlan * P.plan;
   return s;
 }
 
 function scoreLigaMove(v: View, t: string, src: string): number {
   const n = v.ships[src].liga; const heg = v.ships[t].heg; const f = v.farol; let s = 0;
   if (f && t === f) { const threat = M(v).adj[f].some(x => v.ships[x].heg > 0); s += threat ? 3 : -1; }
-  if (heg > 0) s += n >= heg + 2 ? 2.5 + heg * 0.5 : -4;
+  if (heg > 0) s += n >= heg + 2 ? 2.5 + heg * 0.5 + P.aggr : -4 + Math.max(0, P.aggr) * (n > heg ? 2 : 0);
   if (f && src === f) s -= 1.5; // sair do Farol deixa rasto
   if (f && heg === 0 && t !== f) s += (M(v).dist[f][src] - M(v).dist[f][t]) * 0.3 - 0.6;
-  if (heg === 0) s += (planWants(v)[t] ?? 0) * TUNE.ligaPlan;
+  if (heg === 0) s += (planWants(v)[t] ?? 0) * TUNE.ligaPlan * P.plan;
   return s;
 }
 

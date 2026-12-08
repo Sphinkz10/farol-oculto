@@ -9,12 +9,16 @@ import { GalaxyShare } from './MapThumb';
 import { Portrait, Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle, Info } from './kit';
 import { sound } from './sound';
+import { useTutorial, CoachBox } from './Tutorial';
+import { Revelacao } from './Revelacao';
+import { I } from './icons';
 import { GoalStrip, PlansSheet, HintSheet, TraitGlyph, traitLabel } from './Ajudas';
 import { decide } from '../engine/bot';
 import { missionOdds, combatOdds, pct } from '../engine/odds';
+import type { PersonaId } from '../engine/bot';
 import { traitOf } from '../data/regras';
 
-export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean; /** ajudas (ligadas por omissão) */ odds?: boolean; hint?: boolean }
+export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean; persona?: PersonaId; /** ajudas (ligadas por omissão) */ odds?: boolean; hint?: boolean }
 const Fname = (f: Faction) => (f === 'liga' ? 'A Liga' : 'A Hegemonia');
 const short = (f: Faction) => (f === 'liga' ? 'Liga' : 'Hegemonia');
 const PROBES = 10; // 11 esconderijos em todos os mapas, menos o escolhido
@@ -28,14 +32,15 @@ type Overlay =
   | { k: 'combat'; ev: GameEvent } | { k: 'refresh'; evs: GameEvent[]; round: number } | { k: 'log' } | { k: 'pause' }
   | { k: 'system'; id: string } | { k: 'leader'; id: string } | { k: 'plans' } | { k: 'hint' } | null;
 
-export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone }: { sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
+export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone, endExtra, rematchLabel }: { endExtra?: React.ReactNode; rematchLabel?: string; sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
   const me = sv.team as Faction; const bot = other(me); const view = sv.v; const mine = new Set(sv.myLeaders);
   setMap(view);
-  const [seenTips, setSeenTips] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('farol-coach') ?? '[]'); } catch { return []; } });
-  const markTip = (ids: string[]) => { const n = [...new Set([...seenTips, ...ids])]; setSeenTips(n); try { localStorage.setItem('farol-coach', JSON.stringify(n)); } catch { /* */ } };
   const [sel, setSel] = useState<string | null>(null);
   const [ov, setOv] = useState<Overlay>(null);
   const [fresh, setFresh] = useState(0);
+  const [ping, setPing] = useState<{ id: string; key: number } | null>(null);
+  const [summary, setSummary] = useState<string[] | null>(null);
+  const turnMark = useRef(0); const wasMyTurn = useRef(false);
   const [flights, setFlights] = useState<{ id: string; from: string; to: string; color: string }[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const seen = useRef(view.log.length ? view.log[view.log.length - 1].seq - (view.log.length < 4 ? 99 : 0) : 0);
@@ -50,6 +55,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
       if (e.kind === 'renovacao') block = [];
       if (block) { block.push(e); continue; }
       playFor(e, me);
+      if (e.faction && e.faction !== me && e.system && ['mover', 'revelar', 'efeito', 'combate', 'revelar-farol'].includes(e.kind)) setPing({ id: e.system, key: e.seq });
       if (e.kind === 'mover' && e.from && e.system) { const f = { id: `f${e.seq}`, from: e.from, to: e.system, color: e.faction === 'liga' ? '#D7773F' : '#c66b7a' }; setFlights(x => [...x, f]); setTimeout(() => setFlights(x => x.filter(y => y.id !== f.id)), 1700); }
       if (e.kind === 'combate' && e.combat) queue.current.push({ k: 'combat', ev: e });
     }
@@ -62,18 +68,28 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   useEffect(() => { if (settings.sound) sound.ambientOn(); return () => sound.ambientOff(); }, [settings.sound]);
 
   const blocking = !!ov && (ov.k === 'combat' || ov.k === 'refresh' || ov.k === 'pause');
-  const tipRef = useRef<{ id: string; target: string } | null>(null);
-  useEffect(() => {
-    onBlock?.(blocking || !!tipRef.current);
-    document.querySelectorAll('.coach-on').forEach(el => el.classList.remove('coach-on'));
-    if (tipRef.current) document.querySelector(`[data-coach="${tipRef.current.target}"]`)?.classList.add('coach-on');
-  });
   useEffect(() => { if (coach && view.winner) onCoachDone?.(); }, [view.winner]);
   useEffect(() => { if (view.phase === 'oppose' && view.pending && view.pending.faction !== me && opposers(view, me).some(l => mine.has(l.id)) && !ov) setOv({ k: 'oppose' }); }, [view.phase, view.pending, ov]);
 
-  if (view.winner) return <End view={view} me={me} onRematch={onRematch} onExit={onExit} />;
+  const myTurnT = view.phase === 'command' && view.turn === me && !view.passed[me];
+  const tut = useTutorial(!!coach && me === 'liga', { view, me, ov: ov?.k ?? null, myTurn: myTurnT, sel }, onCoachDone);
+  const coachEl = tut.step ? <CoachBox step={tut.step} index={tut.index} total={tut.total} onNext={tut.next} onSkip={tut.skip} /> : null;
+  useEffect(() => { onBlock?.(blocking || !!tut.step?.button); });
+  useEffect(() => {
+    const last = view.log.length ? view.log[view.log.length - 1].seq : 0;
+    if (myTurnT && !wasMyTurn.current) {
+      const evs = view.log.filter(e => e.seq > turnMark.current && e.faction === other(me) && ['mover', 'revelar', 'tentativa', 'efeito', 'combate', 'chegada', 'passar'].includes(e.kind)).map(e => e.text);
+      wasMyTurn.current = true;
+      if (evs.length && turnMark.current > 0) { setSummary(evs.slice(-3)); const t = setTimeout(() => setSummary(null), 5200); return () => clearTimeout(t); }
+      return;
+    }
+    if (!myTurnT && wasMyTurn.current) turnMark.current = last;
+    if (!turnMark.current) turnMark.current = last;
+    wasMyTurn.current = myTurnT;
+  }, [myTurnT, view.log.length]);
+  if (view.winner) return <End view={view} me={me} onRematch={onRematch} onExit={onExit} extra={endExtra} rematchLabel={rematchLabel} />;
   if (view.phase === 'draft') return <DraftPick view={view} me={me} captain={sv.captain} onPick={ids => act({ type: 'draft', faction: me, leaders: ids })} />;
-  if (view.phase === 'farol') return <FarolPick view={view} me={me} onPick={id => act({ type: 'placeFarol', system: id })} room={room} />;
+  if (view.phase === 'farol') return <FarolPick view={view} me={me} onPick={id => act({ type: 'placeFarol', system: id })} room={room} coachEl={coachEl} />;
 
   const myTurn = view.phase === 'command' && view.turn === me && !view.passed[me];
   const myRes = reserve(view, me).filter(l => mine.has(l.id));
@@ -121,18 +137,6 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   }
   const farolAt = me === 'liga' ? view.farol : null;
   const threatD = farolAt ? Math.min(99, ...M().systems.filter(x => view.ships[x.id].heg > 0).map(x => M().dist[farolAt][x.id])) : 99;
-  const TIPS: { id: string; when: boolean; target: string; title: string; text: string }[] = me === 'liga' ? [
-    { id: 'assign', when: view.phase === 'assign' && !view.sealed[me], target: 'actions', title: 'Ordens secretas', text: 'Cada ronda começa assim: escolhes em segredo que líderes vão em missão. Toca em «Atribuir líderes» e põe a Mira na Propaganda: ela tem Intriga 3.' },
-    { id: 'command', when: myTurn, target: 'map', title: 'A tua vez de comandar', text: 'Revela a tua missão para a tentar. Os sistemas com anel ciano são onde podes levar naves com um líder de reserva. Quando não quiseres fazer mais nada, toca em «Passar».' },
-    { id: 'hope', when: view.hope >= 1, target: 'score', title: 'A Esperança subiu', text: `A barra laranja é a Esperança da Liga. Chega a ${view.hopeGoal} e ganhas. Também ganhas se o Farol continuar escondido no fim da ronda 6.` },
-    { id: 'plans', when: view.v2 && view.phase === 'assign' && view.round === 1, target: 'goal', title: 'Planos secretos', text: 'Esta faixa diz a tua meta e os teus 2 planos secretos. Cumpre um plano e ganhas +1 de Esperança no fim da ronda. Toca nela para os ler.' },
-    { id: 'hint', when: myTurn && settings.hint !== false, target: 'actions', title: 'Sem saber o que fazer?', text: 'O botão «?» sugere uma jogada e explica porquê. Podes desligá-lo na pausa quando já não precisares.' },
-    { id: 'ticker', when: view.round >= 2 && view.phase === 'assign', target: 'ticker', title: 'O que o rival fez', text: 'Cada jogada aparece nesta faixa. Toca nela para ler o registo completo da partida.' },
-    { id: 'threat', when: threatD <= 2, target: 'console', title: 'A Hegemonia aproxima-se', text: `Há naves inimigas a ${threatD} salto${threatD > 1 ? 's' : ''} do Farol. Leva naves para o Farol ou deixa a Ilda de reserva: o Comando dela dá dados extra em combate.` },
-  ] : [];
-  const tip = coach && !ov ? TIPS.find(t => t.when && !seenTips.includes(t.id)) : undefined;
-  const tipIdx = tip ? TIPS.indexOf(tip) + 1 : 0;
-  tipRef.current = tip ? { id: tip.id, target: tip.target } : null;
   const myQueue = view.queue.filter(q => q.faction === me).reduce((a, q) => a + q.count, 0);
   const hintOn = settings.hint !== false && ((view.phase === 'assign' && !view.sealed[me] && !sv.submitted) || myTurn);
   const hintAction = ov?.k === 'hint' ? (() => { const a = decide(view, 1, 'veterano'); if (a?.type === 'assign') return { ...a, orders: Object.fromEntries(Object.entries(a.orders).filter(([, l]) => mine.has(l))) }; return a; })() : null;
@@ -145,7 +149,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
 
       <div className="board" data-coach="map">
         <GalaxyMap view={view} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }}
-          marks={actTargets} sources={sources} eliminated={elim} heat={heat} signalRegion={lastSignal} flights={flights} />
+          marks={actTargets} sources={sources} eliminated={elim} heat={heat} signalRegion={lastSignal} flights={flights} ping={ping} />
         <div className="map-tools">
           <button aria-label="Aproximar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'in' }))}>+</button>
           <button aria-label="Afastar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'out' }))}>−</button>
@@ -174,10 +178,8 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
 
       <div data-coach="actions" className={`actions ${secondary ? '' : 'one'} ${hintOn ? 'with-hint' : ''}`}>{hintOn && <button className="icon-btn hint-btn" aria-label="Sugestão" onClick={() => setOv({ k: 'hint' })}>?</button>}{secondary}{primary}</div>
 
-      {tip && <div className="coach" role="dialog" aria-label={tip.title} style={{ top: tip.target === 'score' || tip.target === 'map' ? 'auto' : 90, bottom: tip.target === 'score' || tip.target === 'map' ? 200 : 'auto' }}>
-        <Lume size={44} /><div><b>{tip.title}</b><p>{tip.text}</p></div>
-        <div className="row3"><button className="skip" onClick={() => { markTip(TIPS.map(t => t.id)); onCoachDone?.(); }}>Saltar dicas</button><span>Dica {tipIdx} de {TIPS.length}</span><button className="ok" onClick={() => markTip([tip.id])}>Percebi</button></div>
-      </div>}
+      {summary && !ov && !coachEl && <div className={`rival-sum ${other(me)}`} onClick={() => setSummary(null)} role="status"><b>{other(me) === 'heg' ? 'A Hegemonia jogou' : 'A Liga jogou'}</b>{summary.map((t, i) => <p key={i}>{t}</p>)}</div>}
+      {coachEl}
 
       {ov?.k === 'assign' && <AssignSheet odds={settings.odds !== false} me={me} mine={mine} view={view} onClose={() => setOv(null)} onSeal={o => { act({ type: 'assign', faction: me, orders: o }); sound.seal(); setOv(null); }} />}
       {ov?.k === 'reveal' && <RevealSheet odds={settings.odds !== false} view={view} opts={myReveal} me={me} onClose={() => setOv(null)} onPick={(m, t) => { act({ type: 'reveal', faction: me, mission: m, target: t }); setOv(null); setSel(null); }} />}
@@ -194,6 +196,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         <p className="lead-in">A partida fica guardada neste aparelho.</p>
         <Toggle label="Som" hint="Efeitos e ambiente" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
         <Toggle label="Modo breve" hint="Combates sem animação" on={settings.brief} onChange={v => setSettings({ ...settings, brief: v })} />
+        <VibToggle />
         <p className="sec-t">Ajudas</p>
         <Toggle label="Probabilidades" hint="Hipótese de sucesso antes de decidires" on={settings.odds !== false} onChange={v => setSettings({ ...settings, odds: v })} />
         <Toggle label="Botão de sugestão" hint="O «?» que diz o que farias de melhor" on={settings.hint !== false} onChange={v => setSettings({ ...settings, hint: v })} />
@@ -229,6 +232,7 @@ function Scoreboard({ view, me, onMenu, onLog }: { view: View; me: Faction; onMe
 }
 
 function playFor(e: GameEvent, me: Faction) {
+  buzz(e, me);
   switch (e.kind) {
     case 'selar': return sound.seal();
     case 'revelar': return sound.reveal();
@@ -238,6 +242,21 @@ function playFor(e: GameEvent, me: Faction) {
     case 'sonda': case 'sinal': return sound.ping();
     case 'revelar-farol': return sound.alarm();
   }
+}
+
+/** Vibração nos momentos-chave (Android; o iPhone não deixa vibrar a partir da web). */
+function buzz(e: GameEvent, me: Faction) {
+  let off = false; try { off = localStorage.getItem('farol-vib') === '0'; } catch { /* */ }
+  if (off || typeof navigator === 'undefined' || !navigator.vibrate) return;
+  const p: Record<string, number[]> = { combate: [30, 60, 40], 'revelar-farol': [180, 80, 180], plano: [15, 40, 15], tentativa: (e as any).roll?.ok === (e.faction === me) ? [20] : [60], sonda: [10] };
+  if (p[e.kind]) navigator.vibrate(p[e.kind]);
+}
+
+function VibToggle() {
+  const get = () => { try { return localStorage.getItem('farol-vib') !== '0'; } catch { return true; } };
+  const [on, setOn] = useState(get);
+  if (typeof navigator === 'undefined' || !navigator.vibrate) return null;
+  return <Toggle label="Vibração" hint="Nos combates, missões e na revelação" on={on} onChange={v => { try { localStorage.setItem('farol-vib', v ? '1' : '0'); } catch { /* */ } setOn(v); if (v) navigator.vibrate(30); }} />;
 }
 
 function advice(v: View, me: Faction, heat?: Record<string, number>): string {
@@ -438,7 +457,7 @@ function LeaderSheet({ id, onClose }: { id: string; onClose: () => void }) {
   );
 }
 
-function FarolPick({ view, me, onPick }: { view: View; me: Faction; onPick: (id: string) => void; room?: React.ReactNode }) {
+function FarolPick({ view, me, onPick, coachEl }: { view: View; me: Faction; onPick: (id: string) => void; room?: React.ReactNode; coachEl?: React.ReactNode }) {
   const [sel, setSel] = useState<string | null>(null);
   if (me === 'heg') return <section className="scr"><div className="end-top"><Lume size={96} className="lume-hero" /><h1>A caça vai começar</h1><p className="sub">A Liga está a esconder o Farol. O primeiro sinal chega já a seguir.</p></div></section>;
   const opts = new Set(M().farolOptions);
@@ -451,12 +470,15 @@ function FarolPick({ view, me, onPick }: { view: View; me: Faction; onPick: (id:
         <p className="c-body">{sel ? (view.v2 && traitLabel(sel) ? `${traitLabel(sel)!.text} ` : '') + M().sys[sel].lore : 'Só tu vês esta escolha. Longe do Anel Interior é mais seguro; mais perto do centro chegas depressa a todo o lado.'}</p>
       </div>
       <div className="actions one"><button className="btn liga" disabled={!sel} onClick={() => sel && onPick(sel)}>{sel ? `Esconder em ${M().sys[sel].name}` : 'Toca num sistema com anel'}</button></div>
+      {coachEl}
     </section>
   );
 }
 
-function End({ view, me, onRematch, onExit }: { view: View; me: Faction; onRematch: () => void; onExit: () => void }) {
+function End({ view, me, onRematch, onExit, extra, rematchLabel }: { view: View; me: Faction; onRematch: () => void; onExit: () => void; extra?: React.ReactNode; rematchLabel?: string }) {
   const won = view.winner === me;
+  const [rev, setRev] = useState(false);
+  if (rev && view.reveal) return <Revelacao view={view} me={me} onClose={() => setRev(false)} />;
   const rows: [string, keyof View['stats']['liga']][] = [['Missões ganhas', 'missionsOk'], ['Missões falhadas', 'missionsFail'], ['Naves destruídas', 'shipsDestroyed'], ['Oposições', 'opposed']];
   return (
     <section className="scr">
@@ -470,8 +492,10 @@ function End({ view, me, onRematch, onExit }: { view: View; me: Faction; onRemat
           {rows.map(([lab, k]) => <React.Fragment key={k}><b className="l">{view.stats.liga[k]}</b><span className="c">{lab}</span><b className="rr">{view.stats.heg[k]}</b></React.Fragment>)}
         </div>
       </div>
+      {extra}
+      {view.reveal && <button className="resume" onClick={() => setRev(true)}><span className="ic" style={{ width: 30, height: 30, color: 'var(--amber)', flex: 'none' }}>{I.eye}</span><span className="tx"><b>Ver a revelação</b><span>Onde estava o Farol, o que cada lado sabia e os planos secretos</span></span><span className="go">Abrir</span></button>}
       <GalaxyShare map={view.map} />
-      <div className="actions"><button className="btn sec" onClick={onExit}>Menu</button><button className="btn" onClick={onRematch}>Desforra</button></div>
+      <div className="actions"><button className="btn sec" onClick={onExit}>Menu</button><button className="btn" onClick={onRematch}>{rematchLabel ?? 'Desforra'}</button></div>
     </section>
   );
 }

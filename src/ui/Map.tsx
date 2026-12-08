@@ -15,13 +15,14 @@ interface Props {
   tokens?: Record<string, { color: string; shape: 'circle' | 'diamond'; n: number; ring?: boolean }[]>;
   cargo?: Record<string, number>;
   flights?: { id: string; from: string; to: string; color: string }[];
+  ping?: { id: string; key: number } | null;
 }
 const W = 360, H = 540;
 
 function seeded(n: number) { let t = n; return () => { t = (t * 1664525 + 1013904223) >>> 0; return t / 4294967296; }; }
 const STARS = (() => { const r = seeded(9); return Array.from({ length: 140 }, () => ({ x: r() * W, y: r() * H, s: r() * 1.3 + 0.2, o: r() * 0.7 + 0.2 })); })();
 
-export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated, heat, signalRegion, style = 'A', interactive = true, tokens, cargo, flights }: Props) {
+export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated, heat, signalRegion, style = 'A', interactive = true, tokens, cargo, flights, ping }: Props) {
   const [tf, setTf] = useState({ k: 1, x: 0, y: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
@@ -175,6 +176,7 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
             </g>
           </g>;
         })}
+        {ping && T.sys[ping.id] && <circle key={ping.key} className="ping" cx={T.sys[ping.id].x} cy={T.sys[ping.id].y} r={22} fill="none" stroke={view.me === 'liga' ? '#ff4d5e' : '#ffb547'} strokeWidth="3" pointerEvents="none" />}
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#vign)" pointerEvents="none" />
       </g>
     </svg>

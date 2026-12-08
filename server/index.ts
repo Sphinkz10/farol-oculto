@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { createMatch, applyMatch, viewMatch, botStep, winnerOf, Match, Mode, MODES, MatchAction, RULES_VERSION } from '../src/engine/modes';
+import { createMatch, applyMatch, viewMatch, botStep, winnerOf, awaiting, Match, Mode, MODES, MatchAction, RULES_VERSION } from '../src/engine/modes';
 import { store } from './store';
 import { MapKind } from '../src/data/mapas';
 const mapSeedOf = (x: unknown): number | null => (typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 0xffffffff ? x : null);
@@ -58,6 +58,33 @@ function broadcast(r: Room) {
     const seat = r.seats.findIndex(s => s.token === c.token);
     if (r.match && seat >= 0) send(ws, { t: 'view', sv: viewMatch(r.match, seat), games: r.games });
   }
+  pushTurns(r);
+}
+
+/** Resumo de uma sala para a lista «As tuas partidas». */
+function summary(r: Room, token: string) {
+  const seat = r.seats.findIndex(s => s.token === token);
+  const m = r.match; const w = m ? winnerOf(m) : null;
+  return {
+    code: r.code, mode: r.mode, layout: r.layout, status: w ? 'ended' : r.status, updated: r.updated,
+    yourTurn: !!m && seat >= 0 && r.status === 'playing' && awaiting(m, seat),
+    round: m ? (m.mode === 'equipas' ? m.farol!.round : m.rotas!.round) : 0,
+    team: seat >= 0 ? r.seats[seat].team : '', won: !!w && seat >= 0 && w === r.seats[seat].team,
+    others: r.seats.filter((s, i) => i !== seat && (s.token || s.bot)).map((s, i) => s.bot ? `Bot` : s.name ?? '?'),
+  };
+}
+/** Avisa quem está noutra sala (ou fora do jogo, mas ligado) que chegou a sua vez aqui. Uma vez por jogada. */
+const notified = new Map<string, number>();
+function pushTurns(r: Room) {
+  if (!r.match || r.status !== 'playing') return;
+  const seqOf = (m: Match) => m.mode === 'equipas' ? m.farol!.seq : m.rotas!.log.length;
+  r.seats.forEach((s, i) => {
+    if (!s.token) return;
+    const k = `${r.code}:${i}`;
+    if (!awaiting(r.match!, i)) { notified.delete(k); return; }
+    const seq = seqOf(r.match!); if (notified.get(k) === seq) return; notified.set(k, seq);
+    for (const [ws, c] of conns) if (c.token === s.token && c.code !== r.code) send(ws, { t: 'turn', room: summary(r, s.token) });
+  });
 }
 
 const botTimers = new Map<string, NodeJS.Timeout>();
@@ -105,6 +132,11 @@ function handle(ws: WebSocket, msg: any) {
       if (!free) return fail('A sala está cheia. Pede ao anfitrião para abrir um lugar.');
       free.token = c.token; free.name = name(msg.name); free.bot = false; free.ready = false;
       return broadcast(r);
+    }
+    case 'mine': {
+      const codes: string[] = Array.isArray(msg.codes) ? msg.codes.slice(0, 30).map((x: unknown) => String(x).toUpperCase()) : [];
+      const list = codes.map(k => rooms.get(k)).filter((r): r is Room => !!r && r.seats.some(s => s.token === c.token)).map(r => summary(r, c.token));
+      return send(ws, { t: 'mine', rooms: list, gone: codes.filter(k => !rooms.has(k)) });
     }
     case 'leave': {
       if (room && room.status === 'lobby') { const s = room.seats.find(s => s.token === c.token); if (s) { s.token = null; s.name = null; s.ready = false; } if (room.host === c.token) room.host = room.seats.find(s => s.token)?.token ?? ''; broadcast(room); }

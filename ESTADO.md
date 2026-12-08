@@ -156,3 +156,16 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - iPhone/iPad: app web (ícones PNG, meta Apple, manifest); instruções em /instalar. O iOS não permite instalar fora da App Store.
 - Página /instalar com separadores Android / iPhone; botão "Instalar" no Início (quando não está instalada) e nas Opções.
 - Railway: os commits do robô (github-actions) ficam "à espera de aprovação" porque quem faz push não é membro do projeto. O site recebe o APK novo no push humano seguinte (que já o inclui). Para ficar 100% automático: um token do GitHub do Rui como segredo do workflow (push em nome dele) ou aprovar no painel do Railway.
+
+## 2026-12-08 — Experiência de jogo: tutorial, introdução, campanha, rivais, turnos
+- **Introdução** em 6 quadros (história, elenco, os três passos) que acaba no treino guiado.
+- **Tutorial guiado** (`src/ui/Tutorial.tsx`): 11 passos que acendem o elemento certo e só avançam quando o jogador faz a ação. Repete-se em Academia/Opções.
+- **Revelação no fim** (`Revelacao.tsx`): onde estava o Farol, ronda a ronda o que cada lado sabia, e os planos secretos dos dois lados.
+- **Vez do rival mais clara**: resumo «A Hegemonia jogou» com as últimas 3 jogadas, pulso no mapa onde o rival mexeu, bot mais rápido nas jogadas simples.
+- **Desfazer** a última jogada sem sorte (mover, passar, atribuir). Não desfaz dados nem revelações.
+- **Vibração** em combates, missões, planos e revelação (Android); interruptor na pausa.
+- **Rivais com estilo** (`PERSONAS` em bot.ts): Comodoro Aurel (equilibrado), Capitã Sorva (agressiva), Mestre Ilo (caçador), Doutora Velan (planos). Só muda pesos, não regras. Bot contra bot: Liga 48–58 % em todos.
+- **Campanha** (`src/data/campanha.ts`): 7 missões alternando lados, cada uma com rival, mapa e 3 estrelas; a seguinte abre com 1 estrela.
+- **Partidas por turnos**: «As tuas partidas» em Com amigos (servidor `mine`), aviso `turn` empurrado quando chega a tua vez noutra sala, notificação do navegador com a app em segundo plano, contador no mosaico do Início.
+- Provas: 43 testes; `scripts/experiencia.py` (campanha completa com desfazer, resumo e revelação); teste de turnos por WebSocket; capturas em `evidencia/exp/`.
+- Limite: no iPhone os avisos web só funcionam com a app instalada no ecrã principal (iOS 16.4+) e com ela aberta em segundo plano; avisos com a app fechada pedem push com service worker (próximo passo, sem custos).
