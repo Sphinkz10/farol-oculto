@@ -1,6 +1,6 @@
 # ESTADO — Farol Oculto
 
-**Marco atual:** 2 · Primeiro duelo online — **passa localmente** (8 dez 2026, 13:00). Bloqueio: falta o repositório GitHub `Sphinkz10/farol-oculto` para o Railway publicar.
+**Marco atual:** 2 · Primeiro duelo online — **publicado e validado** em https://jogo-production-707dda28.up.railway.app (versão 0114f54, 8 dez 2026 14:50). Próximo: marco 3 (mesas de 3–8 humanos reais) e 4 (piloto com estreantes e telemóveis reais).
 
 ## Prova do marco 1
 
@@ -78,3 +78,19 @@ Teste emulado (Chromium, 390×844 e 360×640), servidor local com persistência 
 **Railway:** projeto `farol-oculto` (4c6a567a-bb74-4909-a860-2325193aa962) criado com PostgreSQL (SUCCESS). Falta o serviço do jogo, que precisa do repositório.
 
 **Retoma:** `npm install && npm test && npm run build && PORT=8080 npm start`, depois `cd scripts && python3 duelo.py`.
+
+## Publicação no Railway (8 dez 2026)
+
+- Repositório `Sphinkz10/farol-oculto`, ramo `main`. Projeto Railway `farol-oculto`: serviço `jogo` (Railpack, Node 20, `npm run build` → `npm start`, healthcheck `/health`) e PostgreSQL privado (`DATABASE_URL` por referência; credenciais só no servidor).
+- Endereço: https://jogo-production-707dda28.up.railway.app · `/health` → `{"ok":true,"version":"0114f54"}`.
+- Falhas corrigidas no deploy: `npm ci` em duplicado com o Railpack; `.gitignore` excluía `src/data`.
+
+| Prova no endereço público | Resultado |
+|---|---|
+| Equipas 1×1, dois clientes WebSocket independentes (tokens distintos) | sala, código inválido avisado, queda e regresso ao mesmo lugar, fim de partida, desforra com as 2 pessoas |
+| Guerra de Fações 3 duplas (2 humanos + 4 bots) | igual; Hegemonia venceu com 15 pontos |
+| Cada um por si, 6 frotas (2 humanos + 4 bots) | igual |
+| Partida a meio após nova versão (0114f54) | mesma sala, mesmo lugar, ronda 2 e histórico preservados |
+| Interface no telemóvel emulado (375×812) | abertura carrega com o tipo de letra e ações ao polegar |
+
+Os dois clientes correram dentro do browser integrado do Rui (sessões WebSocket independentes), não em aparelhos físicos nem em redes distintas. Os testes de interface completos com Playwright foram feitos no servidor local (o ambiente de trabalho não alcança `railway.app`).
