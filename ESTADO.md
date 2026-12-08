@@ -155,3 +155,4 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Assinatura: chave própria só para distribuição direta (ci/farol-oculto.keystore, palavra-passe no workflow). Não serve para a Play Store; para lá, criar uma chave de upload guardada como segredo.
 - iPhone/iPad: app web (ícones PNG, meta Apple, manifest); instruções em /instalar. O iOS não permite instalar fora da App Store.
 - Página /instalar com separadores Android / iPhone; botão "Instalar" no Início (quando não está instalada) e nas Opções.
+- Railway: os commits do robô (github-actions) ficam "à espera de aprovação" porque quem faz push não é membro do projeto. O site recebe o APK novo no push humano seguinte (que já o inclui). Para ficar 100% automático: um token do GitHub do Rui como segredo do workflow (push em nome dele) ou aprovar no painel do Railway.
