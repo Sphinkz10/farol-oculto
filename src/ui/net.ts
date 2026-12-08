@@ -1,0 +1,48 @@
+// Ligação ao servidor de salas com retoma automática do lugar.
+import { useEffect, useRef, useState } from 'react';
+import type { SeatView } from '../engine/modes';
+
+export interface PubSeat { name: string | null; bot: boolean; team: string; taken: boolean; ready: boolean; online: boolean }
+export interface PubRoom { code: string; mode: 'equipas' | 'guerra' | 'livre'; layout: string; diff: 'cadete' | 'veterano'; status: 'lobby' | 'playing'; version: string; app: string; games: number; host: number; you: number; seats: PubSeat[] }
+const TK = 'farol-token', RK = 'farol-room', NK = 'farol-name';
+const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
+const set = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* */ } };
+export const savedRoom = () => get(RK);
+export const savedName = () => get(NK) ?? '';
+export const rememberName = (n: string) => set(NK, n);
+
+export function useNet(enabled: boolean) {
+  const ws = useRef<WebSocket | null>(null);
+  const [online, setOnline] = useState<'off' | 'connecting' | 'on' | 'unavailable'>('off');
+  const [room, setRoom] = useState<PubRoom | null>(null);
+  const [sv, setSv] = useState<SeatView | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [gone, setGone] = useState(false);
+  const queue = useRef<object[]>([]);
+  const tries = useRef(0);
+  useEffect(() => {
+    if (!enabled) return;
+    let stop = false; let timer: ReturnType<typeof setTimeout>;
+    const connect = () => {
+      if (stop) return; setOnline('connecting');
+      let s: WebSocket;
+      try { s = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'); } catch { setOnline('unavailable'); return; }
+      ws.current = s;
+      s.onopen = () => { tries.current = 0; setOnline('on'); s.send(JSON.stringify({ t: 'hello', token: get(TK), code: get(RK) })); for (const m of queue.current.splice(0)) s.send(JSON.stringify(m)); };
+      s.onmessage = e => {
+        const m = JSON.parse(e.data);
+        if (m.t === 'welcome') set(TK, m.token);
+        if (m.t === 'room') { setRoom(m.room); set(RK, m.room.code); setGone(false); if (m.room.status === 'lobby') setSv(null); }
+        if (m.t === 'view') setSv(m.sv);
+        if (m.t === 'err') setErr(m.msg);
+        if (m.t === 'gone') { set(RK, null); setGone(true); setRoom(null); }
+      };
+      s.onclose = () => { if (stop) return; tries.current++; setOnline(tries.current > 3 && !room ? 'unavailable' : 'connecting'); timer = setTimeout(connect, Math.min(8000, 500 * 2 ** tries.current)); };
+    };
+    connect();
+    return () => { stop = true; clearTimeout(timer); ws.current?.close(); };
+  }, [enabled]);
+  const send = (m: object) => { setErr(null); const s = ws.current; if (s && s.readyState === WebSocket.OPEN) s.send(JSON.stringify(m)); else queue.current.push(m); };
+  const leave = () => { send({ t: 'leave' }); set(RK, null); setRoom(null); setSv(null); };
+  return { online, room, sv, err, gone, send, leave, clearErr: () => setErr(null) };
+}

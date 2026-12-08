@@ -1,0 +1,63 @@
+# ESTADO — Farol Oculto
+
+**Marco atual:** 1 · Primeira travessia — **concluído** (8 dez 2026). Próximo: 2 · Primeiro duelo online.
+
+## Prova do marco 1
+
+| Critério | Prova |
+|---|---|
+| Partida solo de 4–6 rondas contra bot | 6 rondas; `python3 journey.py <viewport> <fação>` joga uma partida inteira pela interface |
+| Duas escolhas plausíveis por ronda | Atribuição (4 missões × 3 líderes) e Comando (revelar, ativar sistema a 1–2 saltos, passar, opor-se) |
+| Vitória e derrota | Liga: Esperança 6 ou Farol por tomar no fim da ronda 6. Hegemonia: tomar o Farol. Ecrã de fim com motivo, jogada decisiva e estatísticas; «Desforra» |
+| Som | Web Audio sintetizado (`src/ui/sound.ts`): ambiente de ponte, identidade de cada fação, selecionar, selar, revelar, intercetar, mover, combate, produzir, alarme, vitória/derrota. Todos os sinais têm equivalente visual (avisos, registo, folhas) |
+| Testes do motor | `npm test` → 9/9 verdes (determinismo, fim garantido, ilegalidades, idempotência, segredos na vista, bot igual em posições indistinguíveis) |
+| Capturas nos quatro viewports | `evidencia/` — 360×640, 390×844, 440×956, desktop 1280×800; Liga e Hegemonia. Sem erros de consola. Teste emulado em Chromium (Playwright 1.63), não dispositivo físico |
+| Equilíbrio | `npm run sim 500` → Liga 51 %, Hegemonia 49 %; 4,4 rondas em média |
+
+## Decisões (reversíveis até ao primeiro ensaio)
+
+- Premissa «esconder e caçar»: Liga Livre (laranja/areia, círculo) contra Hegemonia Carmesim (vinho/aço, losango). Mascote: Lume, coruja-cartógrafa de latão.
+- Direção visual: estudo **A** de `evidencia/estudos-mapa.png` (planetas médios, peças junto ao planeta, mapa inteiro visível). B apertava a Orla; C separava demasiado peças e planetas.
+- Stack: React 18 + Vite 5 + TypeScript 5, SVG para o grafo, DOM para comandos. Motor puro em `src/engine`, dados em `src/data/regras.ts`, regras em `docs/regras.md`.
+
+## Afinação (500 partidas veterano×veterano por variante; 200–300 nas exploratórias)
+
+| Variante | Liga |
+|---|---|
+| Original (1 salto, Esperança 5, Hegemonia ganha no fim) | 94 % — a caça não pesava |
+| Sem esperança por Sabotagem, Esperança 6 | 18 % |
+| Movimento a 2 saltos, 2 sondas, +2 naves Hegemonia, escudo 1, Farol com 1 nave, Liga ganha se aguentar | **51 %** (adotada) |
+
+## Competências usadas
+
+| Skill | Origem | Uso | Resultado |
+|---|---|---|---|
+| diretor-galactico | utilizador | instrução de direção | seguida |
+| frontend-design | Anthropic | plano estético antes de construir | sistema de metal, Lilita One + Nunito, ciano só para interação |
+| Impeccable | — | não instalado nesta sessão | fica para o polimento do marco 4 |
+
+## Problemas abertos
+
+1. O conselheiro tapa parte da Orla em ecrãs baixos; está recolhido por omissão abaixo de 700 px de altura.
+2. Retratos são vetoriais simples; a fila de ilustrações (prancha-mestra, poses, 4K) espera por uma ferramenta de geração raster.
+3. O guião de teste joga mal de propósito; falta observar humanos (marco 4).
+4. Sem PWA offline verificada (o service worker só regista em HTTPS próprio).
+
+## Próximo passo
+
+Marco 2: servidor Colyseus local com a mesma `apply()` e `viewFor()`, convite por código, dois clientes Playwright independentes, queda de ligação e ordem repetida. Alojamento (Railway/Supabase) só com aprovação do Rui.
+
+## Retoma
+
+```
+cd farol-oculto && npm install && npm test && npm run build && npx vite preview
+python3 ../journey.py 390x844 liga   # jornada completa com capturas
+```
+
+## Interface v2 (8 dez 2026, após crítica do Rui: desorganizada, assimétrica, difícil de encontrar as coisas)
+
+- Layout fixo em 4 faixas: placar simétrico (Liga · ronda e fase · Hegemonia), mapa, consola (o que está a acontecer, o que podes fazer, líderes), barra de ação (secundária à esquerda, principal à direita).
+- Removido tudo o que flutuava sobre o mapa: avisos passam para uma faixa de notícias que abre o registo; o conselheiro passa para a consola.
+- Paleta reduzida: planetas dessaturados, rotas contínuas, ciano só para seleção e sistemas jogáveis, laranja e vinho só para as fações.
+- Folhas de meia altura iguais em todo o jogo: título ao centro, fechar à direita, ação no rodapé.
+- Prova: `python3 scripts/jornada.py` em 390×844, 360×640, 440×956 e desktop, Liga e Hegemonia, sem erros; `evidencia/antes-depois.png`.
