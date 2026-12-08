@@ -467,3 +467,23 @@ button { font: inherit; color: inherit; }
 }
 .mark-spin { animation: markspin 6s linear infinite; } @keyframes markspin { to { transform: rotate(360deg); } }
 .hub-card .big svg { width: 30px; height: 30px; }
+
+/* ---------- ecrãs pequenos e grandes ---------- */
+html, body, #root { height: 100dvh; }
+.board { flex: 1 1 0; min-height: 140px; }
+.scr > :not(.board):not(.form):not(.home-body):not(.end-top) { flex-shrink: 0; }
+@media (max-height: 680px) {
+  .goal-strip .goal { -webkit-line-clamp: 1; }
+  .goal-strip { padding: 8px 8px 6px; gap: 4px; }
+  .ticker { display: none; }
+  .console { gap: 5px; padding: 9px 10px; }
+  .c-body { -webkit-line-clamp: 1; }
+  .lead { min-height: 40px; }
+  .btn { min-height: 48px; font-size: 17px; }
+  .score .icon-btn, .icon-btn { width: 40px; height: 40px; }
+  .dial { height: 50px; }
+  .title-block h1 { font-size: 44px; }
+  .tile { min-height: 80px; }
+}
+@media (min-width: 700px) { #app { max-width: 560px; box-shadow: 0 0 0 1px #1a1d22, 0 0 80px rgba(0,0,0,.8); } }
+@media (max-width: 380px) { .team .val .w { display: none; } .team .nm { font-size: 11px; } }

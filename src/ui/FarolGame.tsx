@@ -212,7 +212,7 @@ function Scoreboard({ view, me, onMenu, onLog }: { view: View; me: Faction; onMe
       <div className={`team liga ${turnF === 'liga' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#D7773F' }} aria-label={`Liga: Esperança ${view.hope} de ${view.hopeGoal}`}>
         <span className="nm"><b className={me === 'liga' ? 'mine' : ''}>{me === 'liga' ? 'Liga · tu' : 'Liga'}</b></span>
         <div className="meter">{Array.from({ length: view.hopeGoal }, (_, i) => <i key={i} className={i < view.hope ? 'on' : ''} />)}</div>
-        <span className="val">Esperança <b>{view.hope}/{view.hopeGoal}</b></span>
+        <span className="val"><span className="w">Esperança </span><b>{view.hope}/{view.hopeGoal}</b></span>
       </div>
       <div className="dial" aria-label={`Ronda ${view.round} de ${RULES.maxRounds}`}>
         <div className="n">{view.round}<span className="of">/{RULES.maxRounds}</span></div>
@@ -221,7 +221,7 @@ function Scoreboard({ view, me, onMenu, onLog }: { view: View; me: Faction; onMe
       <div className={`team heg ${turnF === 'heg' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#c66b7a' }} aria-label={`Hegemonia: ${used} sondas de ${PROBES}`}>
         <span className="nm"><b className={me === 'heg' ? 'mine' : ''}>{me === 'heg' ? 'Hegem. · tu' : 'Hegemonia'}</b></span>
         <div className="meter">{Array.from({ length: PROBES }, (_, i) => <i key={i} className={i < used ? 'on' : ''} />)}</div>
-        <span className="val">Sondas <b>{used}/{PROBES}</b></span>
+        <span className="val"><span className="w">Sondas </span><b>{used}/{PROBES}</b></span>
       </div>
       <button className="icon-btn" aria-label="Registo" onClick={onLog}>{Icon.log}</button>
     </header>
