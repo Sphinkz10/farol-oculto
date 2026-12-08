@@ -135,3 +135,10 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Salas guardam a galáxia escolhida (mapSeed) e as desforras repetem-na.
 - Validado: 31/31 testes, partida completa → guardar → código → link noutro aparelho dá o mesmo mapa; servidor cria a partida na galáxia pedida; duelo online sem regressões.
 - Evidência: evidencia/v11-partilhar-galaxia.png
+
+## 2026-12-08 — Regras v2: mais profundo e mais claro
+- Poderes dos planetas (Estaleiro, Antena, Fortaleza, Santuário, Grutas), controlo de sistemas, 2 planos secretos por lado (baralhos de 8), meta da Liga 10.
+- Ajudas: faixa de Meta e planos, folha "Meta e planos", passos da ronda nos títulos, probabilidades exatas, botão «?» com sugestão explicada e "Fazer isto"; probabilidades e sugestão desligáveis na pausa.
+- Bots jogam os planos e os poderes; equilíbrio entre 42 e 56 % em todos os mapas (docs/regras-v2.md).
+- Validado: 38/38 testes, partidas completas pela interface (Liga e Hegemonia, três mapas, com sugestões), duelo online sem regressões.
+- Evidência: evidencia/v12-regras-v2.png

@@ -47,7 +47,7 @@ export const NEBULOSA: MapDef = {
     at('neve', 322, 488, 'Granja Fria', 192, 'Quintas sob cúpulas de gelo.', { bands: 1 }),
   ],
   routes: [
-    ['coroa', 'ferrum'], ['ferrum', 'cinza'], ['ferrum', 'vau'], ['ferrum', 'talio'], ['vau', 'cinza'], ['cinza', 'talio'], ['vau', 'talio'],
+    ['coroa', 'ferrum'], ['ferrum', 'cinza'], ['ferrum', 'vau'], ['vau', 'cinza'], ['cinza', 'talio'], ['vau', 'talio'],
     ['vau', 'fim'], ['talio', 'fim'], ['talio', 'rocha'], ['fim', 'rocha'],
     ['iris', 'nadir'], ['iris', 'mares'], ['nadir', 'mares'], ['nadir', 'pedra'], ['mares', 'pedra'], ['mares', 'vigilia'],
     ['pedra', 'vigilia'], ['pedra', 'ambar'], ['vigilia', 'ambar'], ['vigilia', 'neve'], ['ambar', 'neve'],

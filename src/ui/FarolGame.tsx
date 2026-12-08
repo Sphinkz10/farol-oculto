@@ -9,8 +9,12 @@ import { GalaxyShare } from './MapThumb';
 import { Portrait, Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle, Info } from './kit';
 import { sound } from './sound';
+import { GoalStrip, PlansSheet, HintSheet, TraitGlyph, traitLabel } from './Ajudas';
+import { decide } from '../engine/bot';
+import { missionOdds, combatOdds, pct } from '../engine/odds';
+import { traitOf } from '../data/regras';
 
-export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean }
+export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean; /** ajudas (ligadas por omissão) */ odds?: boolean; hint?: boolean }
 const Fname = (f: Faction) => (f === 'liga' ? 'A Liga' : 'A Hegemonia');
 const short = (f: Faction) => (f === 'liga' ? 'Liga' : 'Hegemonia');
 const PROBES = 10; // 11 esconderijos em todos os mapas, menos o escolhido
@@ -22,7 +26,7 @@ export function revealableV(v: View, mine: Set<string>): string[] {
 type Overlay =
   | { k: 'assign' } | { k: 'reveal' } | { k: 'activate'; target: string } | { k: 'oppose' }
   | { k: 'combat'; ev: GameEvent } | { k: 'refresh'; evs: GameEvent[]; round: number } | { k: 'log' } | { k: 'pause' }
-  | { k: 'system'; id: string } | { k: 'leader'; id: string } | null;
+  | { k: 'system'; id: string } | { k: 'leader'; id: string } | { k: 'plans' } | { k: 'hint' } | null;
 
 export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone }: { sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
   const me = sv.team as Faction; const bot = other(me); const view = sv.v; const mine = new Set(sv.myLeaders);
@@ -89,20 +93,21 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   const selS = sel ? M().sys[sel] : null;
   if (selS) {
     title = selS.name;
-    meta = <><span className="chip">{REGIONS[selS.region]}</span>{view.ships[selS.id].liga > 0 && <span className="chip liga">{view.ships[selS.id].liga}</span>}{view.ships[selS.id].heg > 0 && <span className="chip heg">{view.ships[selS.id].heg}</span>}</>;
-    body = actTargets.has(selS.id) ? <>Podes trazer naves para aqui de <b>{moveSources(view, me, selS.id).map(x => M().sys[x].name).join(', ')}</b>.</> : <>{selS.lore}</>;
+    const tr = view.v2 ? traitLabel(selS.id) : null;
+    meta = <>{tr && <span className="chip trait"><TraitGlyph t={traitOf(selS.id)!} size={12} />{tr.name}</span>}<span className="chip">{REGIONS[selS.region]}</span>{view.ships[selS.id].liga > 0 && <span className="chip liga">{view.ships[selS.id].liga}</span>}{view.ships[selS.id].heg > 0 && <span className="chip heg">{view.ships[selS.id].heg}</span>}</>;
+    body = actTargets.has(selS.id) ? <>Podes trazer naves para aqui de <b>{moveSources(view, me, selS.id).map(x => M().sys[x].name).join(', ')}</b>.{tr ? <> {tr.text}</> : null}</> : <>{tr ? <><b>{tr.name}.</b> {tr.text} </> : null}{selS.lore}</>;
   }
   if (view.phase === 'assign' && !view.sealed[me] && sv.submitted) {
     if (!selS) { title = 'Ordens enviadas'; body = <>À espera {sv.waitingMates.length === 1 ? 'de ' + sv.seats[sv.waitingMates[0]].name : 'dos colegas'}.</>; }
     primary = <div className="waiting"><span className="spin" />À espera dos colegas</div>;
   } else if (view.phase === 'assign' && !view.sealed[me]) {
-    if (!selS) { title = 'Atribuição'; body = <>Escolhe em segredo os líderes que vão em missão. Os outros ficam de <b>reserva</b> para mover frotas e travar o rival.</>; }
+    if (!selS) { title = '1 · Planear em segredo'; body = <>Escolhe os líderes que vão em missão. Os outros ficam de <b>reserva</b> para mover frotas e travar o rival.</>; }
     primary = <button className="btn" onClick={() => setOv({ k: 'assign' })}>Atribuir líderes</button>;
   } else if (view.phase === 'assign') {
     if (!selS) { title = 'Ordens seladas'; body = <>À espera {bot === 'liga' ? 'da Liga' : 'da Hegemonia'}.</>; }
     primary = <div className="waiting"><span className="spin" />À espera {bot === 'liga' ? 'da Liga' : 'da Hegemonia'}</div>;
   } else if (myTurn) {
-    if (!selS) { title = 'A tua vez'; body = canReveal ? <>Revela uma missão, ou toca num sistema com anel ciano para mover naves.</> : actTargets.size ? <>Toca num sistema com anel ciano para mover naves, ou passa.</> : <>Já não tens ações. Passa para continuar.</>; }
+    if (!selS) { title = '2 · A tua vez de agir'; body = canReveal ? <>Revela uma missão, ou toca num sistema com anel ciano para mover naves.</> : actTargets.size ? <>Toca num sistema com anel ciano para mover naves, ou passa.</> : <>Já não tens ações. Passa para continuar.</>; }
     secondary = <button className="btn sec" onClick={() => { act({ type: 'pass', faction: me }); setSel(null); }}>Passar</button>;
     primary = sel && actTargets.has(sel) ? <button className="btn" onClick={() => setOv({ k: 'activate', target: sel })}>Mover naves para aqui</button>
       : canReveal ? <button className="btn" onClick={() => setOv({ k: 'reveal' })}>Revelar missão</button>
@@ -119,7 +124,9 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   const TIPS: { id: string; when: boolean; target: string; title: string; text: string }[] = me === 'liga' ? [
     { id: 'assign', when: view.phase === 'assign' && !view.sealed[me], target: 'actions', title: 'Ordens secretas', text: 'Cada ronda começa assim: escolhes em segredo que líderes vão em missão. Toca em «Atribuir líderes» e põe a Mira na Propaganda: ela tem Intriga 3.' },
     { id: 'command', when: myTurn, target: 'map', title: 'A tua vez de comandar', text: 'Revela a tua missão para a tentar. Os sistemas com anel ciano são onde podes levar naves com um líder de reserva. Quando não quiseres fazer mais nada, toca em «Passar».' },
-    { id: 'hope', when: view.hope >= 1, target: 'score', title: 'A Esperança subiu', text: 'A barra laranja é a Esperança da Liga. Chega a 6 e ganhas. Também ganhas se o Farol continuar escondido no fim da ronda 6.' },
+    { id: 'hope', when: view.hope >= 1, target: 'score', title: 'A Esperança subiu', text: `A barra laranja é a Esperança da Liga. Chega a ${view.hopeGoal} e ganhas. Também ganhas se o Farol continuar escondido no fim da ronda 6.` },
+    { id: 'plans', when: view.v2 && view.phase === 'assign' && view.round === 1, target: 'goal', title: 'Planos secretos', text: 'Esta faixa diz a tua meta e os teus 2 planos secretos. Cumpre um plano e ganhas +1 de Esperança no fim da ronda. Toca nela para os ler.' },
+    { id: 'hint', when: myTurn && settings.hint !== false, target: 'actions', title: 'Sem saber o que fazer?', text: 'O botão «?» sugere uma jogada e explica porquê. Podes desligá-lo na pausa quando já não precisares.' },
     { id: 'ticker', when: view.round >= 2 && view.phase === 'assign', target: 'ticker', title: 'O que o rival fez', text: 'Cada jogada aparece nesta faixa. Toca nela para ler o registo completo da partida.' },
     { id: 'threat', when: threatD <= 2, target: 'console', title: 'A Hegemonia aproxima-se', text: `Há naves inimigas a ${threatD} salto${threatD > 1 ? 's' : ''} do Farol. Leva naves para o Farol ou deixa a Ilda de reserva: o Comando dela dá dados extra em combate.` },
   ] : [];
@@ -127,10 +134,14 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   const tipIdx = tip ? TIPS.indexOf(tip) + 1 : 0;
   tipRef.current = tip ? { id: tip.id, target: tip.target } : null;
   const myQueue = view.queue.filter(q => q.faction === me).reduce((a, q) => a + q.count, 0);
+  const hintOn = settings.hint !== false && ((view.phase === 'assign' && !view.sealed[me] && !sv.submitted) || myTurn);
+  const hintAction = ov?.k === 'hint' ? (() => { const a = decide(view, 1, 'veterano'); if (a?.type === 'assign') return { ...a, orders: Object.fromEntries(Object.entries(a.orders).filter(([, l]) => mine.has(l))) }; return a; })() : null;
+  const hintCanDo = !!hintAction && (hintAction.type !== 'activate' || mine.has(hintAction.leader));
 
   return (
     <section className="scr">
       <div data-coach="score" style={{ borderRadius: 14 }}><Scoreboard view={view} me={me} onMenu={() => setOv({ k: 'pause' })} onLog={() => setOv({ k: 'log' })} /></div>
+      <div data-coach="goal" style={{ borderRadius: 14 }}><GoalStrip view={view} me={me} onOpen={() => setOv({ k: 'plans' })} /></div>
 
       <div className="board" data-coach="map">
         <GalaxyMap view={view} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }}
@@ -161,26 +172,31 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         </div>
       </div>
 
-      <div data-coach="actions" className={`actions ${secondary ? '' : 'one'}`}>{secondary}{primary}</div>
+      <div data-coach="actions" className={`actions ${secondary ? '' : 'one'} ${hintOn ? 'with-hint' : ''}`}>{hintOn && <button className="icon-btn hint-btn" aria-label="Sugestão" onClick={() => setOv({ k: 'hint' })}>?</button>}{secondary}{primary}</div>
 
       {tip && <div className="coach" role="dialog" aria-label={tip.title} style={{ top: tip.target === 'score' || tip.target === 'map' ? 'auto' : 90, bottom: tip.target === 'score' || tip.target === 'map' ? 200 : 'auto' }}>
         <Lume size={44} /><div><b>{tip.title}</b><p>{tip.text}</p></div>
         <div className="row3"><button className="skip" onClick={() => { markTip(TIPS.map(t => t.id)); onCoachDone?.(); }}>Saltar dicas</button><span>Dica {tipIdx} de {TIPS.length}</span><button className="ok" onClick={() => markTip([tip.id])}>Percebi</button></div>
       </div>}
 
-      {ov?.k === 'assign' && <AssignSheet me={me} mine={mine} view={view} onClose={() => setOv(null)} onSeal={o => { act({ type: 'assign', faction: me, orders: o }); sound.seal(); setOv(null); }} />}
-      {ov?.k === 'reveal' && <RevealSheet view={view} opts={myReveal} me={me} onClose={() => setOv(null)} onPick={(m, t) => { act({ type: 'reveal', faction: me, mission: m, target: t }); setOv(null); setSel(null); }} />}
-      {ov?.k === 'activate' && <ActivateSheet view={view} me={me} mine={mine} target={ov.target} onClose={() => setOv(null)} onGo={(l, s, n) => { act({ type: 'activate', faction: me, leader: l, target: ov.target, source: s, count: n }); setOv(null); setSel(null); }} />}
-      {ov?.k === 'oppose' && view.pending && <OpposeSheet view={view} me={me} mine={mine} onAnswer={l => { act({ type: 'oppose', faction: me, leader: l }); setOv(null); }} />}
+      {ov?.k === 'assign' && <AssignSheet odds={settings.odds !== false} me={me} mine={mine} view={view} onClose={() => setOv(null)} onSeal={o => { act({ type: 'assign', faction: me, orders: o }); sound.seal(); setOv(null); }} />}
+      {ov?.k === 'reveal' && <RevealSheet odds={settings.odds !== false} view={view} opts={myReveal} me={me} onClose={() => setOv(null)} onPick={(m, t) => { act({ type: 'reveal', faction: me, mission: m, target: t }); setOv(null); setSel(null); }} />}
+      {ov?.k === 'activate' && <ActivateSheet odds={settings.odds !== false} view={view} me={me} mine={mine} target={ov.target} onClose={() => setOv(null)} onGo={(l, s, n) => { act({ type: 'activate', faction: me, leader: l, target: ov.target, source: s, count: n }); setOv(null); setSel(null); }} />}
+      {ov?.k === 'oppose' && view.pending && <OpposeSheet odds={settings.odds !== false} view={view} me={me} mine={mine} onAnswer={l => { act({ type: 'oppose', faction: me, leader: l }); setOv(null); }} />}
       {ov?.k === 'combat' && <CombatSheet ev={ov.ev} me={me} brief={settings.brief} onClose={() => setOv(null)} />}
       {ov?.k === 'refresh' && <RefreshSheet evs={ov.evs} round={ov.round} onClose={() => setOv(null)} />}
       {ov?.k === 'log' && <LogSheet view={view} onClose={() => setOv(null)} />}
+      {ov?.k === 'plans' && <PlansSheet view={view} me={me} onClose={() => setOv(null)} />}
+      {ov?.k === 'hint' && <HintSheet view={view} action={hintAction} canDo={hintCanDo} onClose={() => setOv(null)} onDo={() => { if (hintAction) { act(hintAction); if (hintAction.type === 'assign') sound.seal(); } setOv(null); setSel(null); }} />}
       {ov?.k === 'system' && <SystemSheet view={view} id={ov.id} onClose={() => setOv(null)} />}
       {ov?.k === 'leader' && <LeaderSheet id={ov.id} onClose={() => setOv(null)} />}
       {ov?.k === 'pause' && <Sheet title="Pausa" onClose={() => setOv(null)} foot={<><button className="btn sec" onClick={onExit}>Sair</button><button className="btn" onClick={() => setOv(null)}>Continuar</button></>} two>
         <p className="lead-in">A partida fica guardada neste aparelho.</p>
         <Toggle label="Som" hint="Efeitos e ambiente" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
         <Toggle label="Modo breve" hint="Combates sem animação" on={settings.brief} onChange={v => setSettings({ ...settings, brief: v })} />
+        <p className="sec-t">Ajudas</p>
+        <Toggle label="Probabilidades" hint="Hipótese de sucesso antes de decidires" on={settings.odds !== false} onChange={v => setSettings({ ...settings, odds: v })} />
+        <Toggle label="Botão de sugestão" hint="O «?» que diz o que farias de melhor" on={settings.hint !== false} onChange={v => setSettings({ ...settings, hint: v })} />
       </Sheet>}
     </section>
   );
@@ -241,7 +257,7 @@ function advice(v: View, me: Faction, heat?: Record<string, number>): string {
 }
 
 // ================= Folhas =================
-function AssignSheet({ me, mine, view, onClose, onSeal }: { me: Faction; mine: Set<string>; view: View; onClose: () => void; onSeal: (o: Record<string, string>) => void }) {
+function AssignSheet({ odds, me, mine, view, onClose, onSeal }: { odds: boolean; me: Faction; mine: Set<string>; view: View; onClose: () => void; onSeal: (o: Record<string, string>) => void }) {
   const [orders, setOrders] = useState<Record<string, string>>({});
   const [pickL, setPickL] = useState<string | null>(null);
   const assigned = new Set(Object.values(orders));
@@ -272,7 +288,7 @@ function AssignSheet({ me, mine, view, onClose, onSeal }: { me: Faction; mine: S
             <button key={m.id} className="opt" aria-pressed={!!who} disabled={!who && (!pickL || blocked)} onClick={() => tap(m.id)}>
               {who ? <Portrait id={who} size={40} /> : <span className="slot">+</span>}
               <span className="tx"><b>{m.name}</b></span>
-              {blocked && <span className="side">Sem Intriga</span>}
+              {blocked ? <span className="side">Sem Intriga</span> : odds && m.kind === 'attempt' && (L || who) ? <span className="side odds">{pct(missionOdds((L ?? LEAD[who!]).intriga))}</span> : m.kind === 'resolve' ? <span className="side">Certa</span> : null}
             </button>
           );
         })}
@@ -281,7 +297,7 @@ function AssignSheet({ me, mine, view, onClose, onSeal }: { me: Faction; mine: S
   );
 }
 
-function RevealSheet({ view, opts, me, onClose, onPick }: { view: View; opts: string[]; me: Faction; onClose: () => void; onPick: (m: string, t: string | null) => void }) {
+function RevealSheet({ odds, view, opts, me, onClose, onPick }: { odds: boolean; view: View; opts: string[]; me: Faction; onClose: () => void; onPick: (m: string, t: string | null) => void }) {
   const [m, setM] = useState<string | null>(opts.length === 1 ? opts[0] : null); const [t, setT] = useState<string | null>(null);
   const mis = m ? MIS[m] : null; const targets = mis ? missionTargets(view, mis) : [];
   const need = !!mis && mis.target !== 'none';
@@ -289,6 +305,8 @@ function RevealSheet({ view, opts, me, onClose, onPick }: { view: View; opts: st
   return (
     <Sheet title="Revelar missão" onClose={onClose} info={mis ? <>{mis.text} {mis.kind === 'resolve' ? 'Resolve-se logo.' : `${dice} dado${dice > 1 ? 's' : ''}; cada 4–6 é um sucesso.`}</> : 'Escolhe a missão e o alvo.'}
       foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" disabled={!mis || (need && !t)} onClick={() => onPick(m!, t)}>{!mis ? 'Escolhe a missão' : need && !t ? 'Escolhe o alvo' : 'Revelar'}</button></>} two>
+      {odds && mis?.kind === 'attempt' && (() => { const best = leadersOf(other(me), view).filter(l => !view.used[l.id] && l.intriga > 0).sort((a, b) => b.intriga - a.intriga)[0];
+        return <div className="odds-box"><b>{pct(missionOdds(dice))}</b><span>de sucesso{best ? <> · {pct(missionOdds(dice, best.intriga))} se {best.name.split(' ')[0]} se opuser</> : ' · o rival não tem ninguém para se opor'}</span></div>; })()}
       <p className="sec-t">Missão</p>
       <div className="opts">{opts.map(id => (
         <button key={id} className="opt" aria-pressed={m === id} onClick={() => { setM(id); setT(null); sound.select(); }}>
@@ -307,7 +325,7 @@ function RevealSheet({ view, opts, me, onClose, onPick }: { view: View; opts: st
   );
 }
 
-function ActivateSheet({ view, me, mine, target, onClose, onGo }: { view: View; me: Faction; mine: Set<string>; target: string; onClose: () => void; onGo: (l: string, s: string, n: number) => void }) {
+function ActivateSheet({ odds, view, me, mine, target, onClose, onGo }: { odds: boolean; view: View; me: Faction; mine: Set<string>; target: string; onClose: () => void; onGo: (l: string, s: string, n: number) => void }) {
   const res = reserve(view, me).filter(l => mine.has(l.id)).sort((a, b) => b.comando - a.comando);
   const srcs = moveSources(view, me, target).sort((a, b) => view.ships[b][me] - view.ships[a][me]);
   const [l, setL] = useState(res[0]?.id); const [s, setS] = useState(srcs[0]); const max = s ? view.ships[s][me] : 0; const [n, setN] = useState(max);
@@ -330,12 +348,14 @@ function ActivateSheet({ view, me, mine, target, onClose, onGo }: { view: View; 
         </button>))}
       </div>
       {max > 1 && <div className="stepper"><span>Quantas naves</span><div className="ctl"><button className="icon-btn" aria-label="Menos" onClick={() => setN(Math.max(1, n - 1))}>−</button><b>{n}</b><button className="icon-btn" aria-label="Mais" onClick={() => setN(Math.min(max, n + 1))}>+</button></div></div>}
-      {enemy > 0 && <p className="note">Combate: {n} contra {enemy}</p>}
+      {enemy > 0 && (odds ? (() => { const defL = leadersOf(other(me), view).filter(x => view.leaderAt[x.id] === target).reduce((a, x) => Math.max(a, x.comando), 0);
+        const bD = defL + (traitOf(target) === 'fortaleza' && view.v2 ? RULES.fortressDice : 0) + (me === 'heg' && target === view.farol && view.leaderAt.rhea !== target ? RULES.farolShield : 0);
+        return <div className="odds-box"><b>{pct(combatOdds(n, enemy, LEAD[l!]?.comando ?? 0, bD))}</b><span>de vitória · {n} contra {enemy}{bD ? ` (+${bD} dados a defender)` : ''}</span></div>; })() : <p className="note">Combate: {n} contra {enemy}</p>)}
     </Sheet>
   );
 }
 
-function OpposeSheet({ view, me, mine, onAnswer }: { view: View; me: Faction; mine: Set<string>; onAnswer: (l: string | null) => void }) {
+function OpposeSheet({ odds, view, me, mine, onAnswer }: { odds: boolean; view: View; me: Faction; mine: Set<string>; onAnswer: (l: string | null) => void }) {
   const p = view.pending!; const m = MIS[p.mission]; const opp = opposers(view, me).filter(l => mine.has(l.id)).sort((a, b) => b.intriga - a.intriga);
   const [l, setL] = useState<string | null>(opp[0]?.id ?? null);
   const d = LEAD[p.leader].intriga;
@@ -343,6 +363,7 @@ function OpposeSheet({ view, me, mine, onAnswer }: { view: View; me: Faction; mi
     <Sheet title="Travar a missão?" onClose={() => onAnswer(null)} closable={false} info={<>{m.text} {LEAD[p.leader].name} lança {d} dado{d > 1 ? 's' : ''}; se te opuseres, precisa de mais sucessos do que tu. O teu líder fica usado.</>}
       foot={<><button className="btn sec" onClick={() => onAnswer(null)}>Deixar</button><button className="btn" disabled={!l} onClick={() => onAnswer(l)}>Opor com {l ? LEAD[l].name.split(' ')[0] : '…'}</button></>} two>
       <div className="opt" style={{ cursor: 'default' }}><Portrait id={p.leader} size={44} /><span className="tx"><b>{m.name}{p.target ? ` em ${M().sys[p.target].name}` : ''}</b></span></div>
+      {odds && <div className="odds-box"><b>{pct(missionOdds(d))}</b><span>de a missão passar se deixares{l ? <> · {pct(missionOdds(d, LEAD[l].intriga))} se {LEAD[l].name.split(' ')[0]} se opuser</> : ''}</span></div>}
       <div className="picks">{opp.map(x => <button key={x.id} className="pick" aria-pressed={l === x.id} onClick={() => setL(x.id)}><Portrait id={x.id} size={44} /><b>{x.name.split(' ')[0]}</b><span>Intriga {x.intriga}</span></button>)}</div>
     </Sheet>
   );
@@ -371,7 +392,7 @@ function CombatSheet({ ev, me, brief, onClose }: { ev: GameEvent; me: Faction; b
 
 function RefreshSheet({ evs, round, onClose }: { evs: GameEvent[]; round: number; onClose: () => void }) {
   const items = evs.filter(e => !['renovacao', 'ronda'].includes(e.kind));
-  const k = (x: string) => ({ chegada: 'Chegada', sonda: 'Sonda', sinal: 'Sinal', construir: 'Fila' } as Record<string, string>)[x] ?? 'Nota';
+  const k = (x: string) => ({ chegada: 'Chegada', sonda: 'Sonda', sinal: 'Sinal', construir: 'Fila', plano: 'Plano', poder: 'Poder', tempestade: 'Tempestade' } as Record<string, string>)[x] ?? 'Nota';
   return (
     <Sheet title={`Fim da ronda ${round}`} onClose={onClose} foot={<button className="btn" onClick={onClose}>Começar ronda {round + 1}</button>}>
       <div className="list">{items.map(e => <div key={e.seq} className="it"><span className="k">{k(e.kind)}</span><span>{e.text}</span></div>)}</div>
@@ -394,6 +415,7 @@ function SystemSheet({ view, id, onClose }: { view: View; id: string; onClose: (
     <Sheet title={s.name} onClose={onClose}>
       <p className="lead-in">{s.lore}</p>
       <div className="kv">
+        {view.v2 && traitLabel(id) && <><span>Poder</span><b>{traitLabel(id)!.name} · {traitLabel(id)!.text}</b></>}
         <span>Região</span><b>{REGIONS[s.region]}</b>
         <span>População</span><b>{s.pop}</b>
         <span>Lealdade</span><b>{loy ? (loy === 'liga' ? 'Liga' : 'Hegemonia') : 'Neutral'}</b>
@@ -425,8 +447,8 @@ function FarolPick({ view, me, onPick }: { view: View; me: Faction; onPick: (id:
       <div className="bar"><span /><h2>Esconde o Farol</h2><span /></div>
       <div className="board"><GalaxyMap view={view} selected={sel} onSelect={id => { if (opts.has(id)) { setSel(id); sound.select(); } }} marks={opts} /></div>
       <div className="console">
-        <div className="c-head"><h3>{sel ? M().sys[sel].name : 'Onde fica o Farol?'}</h3>{sel && <div className="meta"><span className="chip">{REGIONS[M().sys[sel].region]}</span><span className="chip">{M().dist.coroa[sel]} saltos da capital</span></div>}</div>
-        <p className="c-body">{sel ? M().sys[sel].lore : 'Só tu vês esta escolha. Longe do Anel Interior é mais seguro; mais perto do centro chegas depressa a todo o lado.'}</p>
+        <div className="c-head"><h3>{sel ? M().sys[sel].name : 'Onde fica o Farol?'}</h3>{sel && <div className="meta">{view.v2 && traitLabel(sel) && <span className="chip trait"><TraitGlyph t={traitOf(sel)!} size={12} />{traitLabel(sel)!.name}</span>}<span className="chip">{REGIONS[M().sys[sel].region]}</span><span className="chip">{M().dist.coroa[sel]} saltos da capital</span></div>}</div>
+        <p className="c-body">{sel ? (view.v2 && traitLabel(sel) ? `${traitLabel(sel)!.text} ` : '') + M().sys[sel].lore : 'Só tu vês esta escolha. Longe do Anel Interior é mais seguro; mais perto do centro chegas depressa a todo o lado.'}</p>
       </div>
       <div className="actions one"><button className="btn liga" disabled={!sel} onClick={() => sel && onPick(sel)}>{sel ? `Esconder em ${M().sys[sel].name}` : 'Toca num sistema com anel'}</button></div>
     </section>

@@ -34,6 +34,11 @@ export const RULES = {
   moveRange: 2,
   farolStart: 1,
   combatHope: 1,
+  plansHand: 2,
+  plansPerRound: 1,
+  /** Na v2 a Liga tem mais fontes de Esperança (planos, Santuário), por isso a meta sobe. */
+  v2HopeBonus: 4,
+  fortressDice: 2,
 };
 
 export const REGIONS: Record<RegionId, string> = {
@@ -104,3 +109,43 @@ export const HEG_CAPITAL = 'coroa';
 
 export const FACTION_NAME: Record<Faction, string> = { liga: 'Liga Livre', heg: 'Hegemonia Carmesim' };
 export const other = (f: Faction): Faction => (f === 'liga' ? 'heg' : 'liga');
+
+// ================= Regras v2: poderes dos planetas e planos secretos =================
+export type TraitId = 'estaleiro' | 'antena' | 'fortaleza' | 'santuario' | 'gruta';
+export const TRAITS: Record<TraitId, { name: string; short: string; text: string }> = {
+  estaleiro: { name: 'Estaleiro', short: '+1 nave', text: 'No fim de cada ronda, quem o controla ganha 1 nave aqui.' },
+  antena: { name: 'Antena', short: 'sinais', text: 'Hegemonia a controlar: +1 sonda por ronda. Liga a controlar: o sinal dessa ronda sai baralhado.' },
+  fortaleza: { name: 'Fortaleza', short: '+2 dados', text: 'Quem defende aqui lança mais 2 dados em combate.' },
+  santuario: { name: 'Santuário', short: '×2', text: 'Propaganda aqui dá +2 Esperança; Repressão aqui tira 2.' },
+  gruta: { name: 'Grutas', short: 'esconde', text: 'O Varrimento nunca encontra o Farol aqui. Só as sondas o descartam.' },
+};
+/** Os poderes pertencem aos lugares, por isso são iguais em todos os mapas (e o equilíbrio mantém-se). */
+export const SLOT_TRAITS: Record<string, TraitId> = {
+  ferrum: 'estaleiro', vau: 'estaleiro', nadir: 'antena', vigilia: 'antena',
+  iris: 'fortaleza', cinza: 'fortaleza', mares: 'santuario', rocha: 'gruta',
+};
+export const traitOf = (id: string): TraitId | undefined => SLOT_TRAITS[id];
+
+export type PlanId =
+  | 'faixa' | 'golpe' | 'rede' | 'palacio' | 'estaleiro' | 'antena' | 'frentes' | 'revolta'
+  | 'ordem' | 'mao' | 'cerco' | 'caca' | 'vigilancia' | 'industria' | 'varredura' | 'ocupacao';
+export interface PlanDef { id: PlanId; faction: Faction; name: string; text: string }
+export const PLANS: PlanDef[] = [
+  { id: 'faixa', faction: 'liga', name: 'Bandeira na Faixa', text: 'Controla 2 sistemas da Faixa Média.' },
+  { id: 'golpe', faction: 'liga', name: 'Golpe de mão', text: 'Destrói 2 naves da Hegemonia nesta ronda.' },
+  { id: 'rede', faction: 'liga', name: 'Rede de apoio', text: 'Tem 5 sistemas leais à Liga.' },
+  { id: 'palacio', faction: 'liga', name: 'Fogo no palácio', text: 'Ganha uma missão no Anel Interior nesta ronda.' },
+  { id: 'estaleiro', faction: 'liga', name: 'Estaleiros livres', text: 'Controla os 2 Estaleiros.' },
+  { id: 'antena', faction: 'liga', name: 'Ouvidos no céu', text: 'Controla uma Antena.' },
+  { id: 'frentes', faction: 'liga', name: 'Três frentes', text: 'Tem naves em 3 sistemas.' },
+  { id: 'revolta', faction: 'liga', name: 'Revolta', text: 'Controla o Santuário.' },
+  { id: 'ordem', faction: 'heg', name: 'Ordem no Interior', text: 'Controla os 4 sistemas do Anel Interior.' },
+  { id: 'mao', faction: 'heg', name: 'Mão de ferro', text: 'Ganha uma Repressão nesta ronda.' },
+  { id: 'cerco', faction: 'heg', name: 'Cerco à Orla', text: 'Tem naves num sistema da Orla.' },
+  { id: 'caca', faction: 'heg', name: 'Caçada', text: 'Destrói 2 naves da Liga nesta ronda.' },
+  { id: 'vigilancia', faction: 'heg', name: 'Vigilância', text: 'Controla uma Antena.' },
+  { id: 'industria', faction: 'heg', name: 'Indústria', text: 'Controla os 2 Estaleiros.' },
+  { id: 'varredura', faction: 'heg', name: 'Varredura', text: 'Ganha um Varrimento nesta ronda.' },
+  { id: 'ocupacao', faction: 'heg', name: 'Ocupação', text: 'Tem naves num sistema leal à Liga.' },
+];
+export const PLAN_REWARD: Record<Faction, string> = { liga: '+1 Esperança', heg: 'Esperança −1 e 1 sonda' };

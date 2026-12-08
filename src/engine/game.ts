@@ -4,6 +4,8 @@ import {
   Faction, RegionId, other, MissionDef,
 } from '../data/regras';
 import { MapDef, CLASSIC, topo, rollStorm } from '../data/mapas';
+import { PLANS, PLAN_REWARD, traitOf, TRAITS } from '../data/regras';
+import { RoundStats, blankRS, PLAN, planDone, controls, withTrait } from './planos';
 
 export type Phase = 'draft' | 'farol' | 'assign' | 'command' | 'oppose' | 'end';
 export type Vis = 'all' | Faction;
@@ -37,6 +39,8 @@ export interface GameState {
   exp: boolean; roster: Record<Faction, string[]>; blocked: Record<string, number>; usedOnce: string[]; skipProbes: number; hopeGoal: number;
   /** Mapa da partida (ausente em partidas antigas: Clássico) e rotas fechadas pela tempestade. */
   map?: MapDef; closed?: string[];
+  /** Regras v2 (ausentes em partidas antigas). */
+  plans?: Record<Faction, string[]>; planDeck?: Record<Faction, string[]>; plansDone?: Record<Faction, string[]>; rs?: Record<Faction, RoundStats>;
 }
 
 export type Action =
@@ -84,7 +88,7 @@ export function newGame(seed: number, opts: { exp?: boolean; map?: MapDef } = {}
   if (opts.exp) ships[HEG_CAPITAL].heg += 2; // Sangue Novo: a Hegemonia responde à Liga reforçada
   const g: GameState = {
     map, closed: [],
-    hopeGoal: opts.exp ? RULES.hopeToWin + 1 : RULES.hopeToWin, exp: !!opts.exp, roster: opts.exp ? { liga: [], heg: [] } : structuredClone(BASE_ROSTER), blocked: {}, usedOnce: [], skipProbes: 0,
+    hopeGoal: RULES.hopeToWin + (opts.exp ? 1 : 0) + RULES.v2HopeBonus, exp: !!opts.exp, roster: opts.exp ? { liga: [], heg: [] } : structuredClone(BASE_ROSTER), blocked: {}, usedOnce: [], skipProbes: 0,
     seed, rng: seed >>> 0, round: 1, phase: opts.exp ? 'draft' : 'farol', hope: 0, loyalty, ships, farol: null, farolRevealed: false, probeDeck: [],
     orders: { liga: {}, heg: {} }, sealed: { liga: false, heg: false }, revealed: [], used: {}, leaderAt: {},
     turn: 'liga', passed: { liga: false, heg: false }, pending: null, queue: [], despiste: false,
@@ -92,7 +96,13 @@ export function newGame(seed: number, opts: { exp?: boolean; map?: MapDef } = {}
     stats: { liga: blankStats(), heg: blankStats() }, actionIds: [],
   };
   storm(g);
+  g.planDeck = { liga: shuffle(g, PLANS.filter(p => p.faction === 'liga').map(p => p.id)), heg: shuffle(g, PLANS.filter(p => p.faction === 'heg').map(p => p.id)) };
+  g.plans = { liga: [], heg: [] }; g.plansDone = { liga: [], heg: [] }; g.rs = blankRS();
+  for (const f of ['liga', 'heg'] as Faction[]) drawPlans(g, f);
   return g;
+}
+function drawPlans(s: GameState, f: Faction) {
+  while (s.plans![f].length < RULES.plansHand && s.planDeck![f].length) s.plans![f].push(s.planDeck![f].shift()!);
 }
 function storm(s: GameState) {
   if (!s.map?.storm?.length) return;
@@ -278,26 +288,26 @@ function attempt(s: GameState, p: Pending, opp: string | null) {
   const m = MIS[p.mission];
   ev(s, { vis: 'all', kind: 'tentativa', faction: p.faction, roll: { att, def, ok },
     text: `${m.name}: ${ok ? 'sucesso' : 'falhou'}${opp ? ` contra ${LEAD[opp].name}` : ''}.` });
-  if (ok) { s.stats[p.faction].missionsOk++; resolveMission(s, p.faction, p.mission, p.target, p.leader); }
+  if (ok) { s.stats[p.faction].missionsOk++; s.rs?.[p.faction].ok.push({ m: p.mission, t: p.target }); resolveMission(s, p.faction, p.mission, p.target, p.leader); }
   else s.stats[p.faction].missionsFail++;
 }
 
 function resolveMission(s: GameState, f: Faction, mid: string, target: string | null, lid: string) {
   const who = LEAD[lid].name;
   switch (mid) {
-    case 'propaganda': s.loyalty[target!] = 'liga'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} junta-se à Liga. Esperança +1.` }); addHope(s, 1, `Propaganda de ${who} em ${T(s).sys[target!].name}`); break;
-    case 'sabotagem': s.ships[target!].heg = Math.max(0, s.ships[target!].heg - 1); s.stats.liga.shipsDestroyed++; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `Uma nave da Hegemonia explodiu em ${T(s).sys[target!].name}. Esperança +1.` }); if (RULES.sabotageHope) addHope(s, RULES.sabotageHope, `Sabotagem de ${who} em ${T(s).sys[target!].name}`); break;
+    case 'propaganda': { const n = s.plans && traitOf(target!) === 'santuario' ? 2 : 1; s.loyalty[target!] = 'liga'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} junta-se à Liga. Esperança +${n}.` }); addHope(s, n, `Propaganda de ${who} em ${T(s).sys[target!].name}`); break; }
+    case 'sabotagem': s.ships[target!].heg = Math.max(0, s.ships[target!].heg - 1); s.stats.liga.shipsDestroyed++; if (s.rs) s.rs.liga.kills++; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `Uma nave da Hegemonia explodiu em ${T(s).sys[target!].name}. Esperança +1.` }); if (RULES.sabotageHope) addHope(s, RULES.sabotageHope, `Sabotagem de ${who} em ${T(s).sys[target!].name}`); break;
     case 'despiste': s.despiste = true; ev(s, { vis: 'liga', kind: 'efeito', faction: f, text: 'O próximo sinal da Hegemonia vai apontar para a região errada.' }); ev(s, { vis: 'heg', kind: 'efeito', faction: f, text: 'A Liga baralhou as comunicações. Desconfia do próximo sinal.' }); break;
     case 'angariar': s.queue.push({ faction: 'liga', count: 1, ready: s.round + 1 }); ev(s, { vis: 'all', kind: 'efeito', faction: f, text: `A Liga angariou 1 nave, pronta na ronda ${s.round + 1}.` }); break;
     case 'varrimento': {
-      const area = [target!, ...T(s).adjAll[target!]]; const hit = !!s.farol && area.includes(s.farol);
+      const area = [target!, ...T(s).adjAll[target!]]; const hit = !!s.farol && area.includes(s.farol) && !(s.plans && traitOf(s.farol) === 'gruta');
       s.intel.heg.push({ kind: 'varrimento', round: s.round, system: target!, systems: area, hit });
       ev(s, { vis: 'heg', kind: 'efeito', faction: f, system: target!, text: hit ? `Varrimento positivo: o Farol está em ${T(s).sys[target!].name} ou num vizinho!` : `Varrimento negativo: o Farol não está em ${T(s).sys[target!].name} nem nos vizinhos.` });
       ev(s, { vis: 'liga', kind: 'efeito', faction: f, system: target!, text: hit ? 'O varrimento apanhou o sinal do Farol.' : 'O varrimento não encontrou nada.' });
       break;
     }
     case 'interrogatorio': probe(s, 'Interrogatório'); break;
-    case 'repressao': s.loyalty[target!] = 'heg'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} foi submetido à Hegemonia. Esperança −1.` }); addHope(s, -1, ''); break;
+    case 'repressao': { const n = s.plans && traitOf(target!) === 'santuario' ? 2 : 1; s.loyalty[target!] = 'heg'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} foi submetido à Hegemonia. Esperança −${n}.` }); addHope(s, -n, ''); break; }
     case 'contrabando': {
       const n = T(s).systems.filter(x => s.loyalty[x.id] === 'liga').length;
       if (n >= 5) { ev(s, { vis: 'all', kind: 'efeito', faction: f, text: `O contrabando chegou a ${n} sistemas leais. Esperança +1.` }); addHope(s, 1, `Contrabando de ${who}`); }
@@ -356,12 +366,14 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
   const shield = isFarol && !rheaHere ? RULES.farolShield : 0;
   const startHeg = s.ships[sys].heg; const start = { att: s.ships[sys][attacker], def: s.ships[sys][defender] };
   for (let r = 0; r < RULES.maxCombatRounds && s.ships[sys].liga > 0 && s.ships[sys].heg > 0 || (r === 0 && isFarol && attacker === 'heg' && s.ships[sys].heg > 0); r++) {
-    const dice = (f: Faction) => Math.min(RULES.maxShipDice, s.ships[sys][f]) + lead(f) + (f === 'liga' ? shield : 0);
+    const fort = s.plans && traitOf(sys) === 'fortaleza' ? RULES.fortressDice : 0;
+    const dice = (f: Faction) => Math.min(RULES.maxShipDice, s.ships[sys][f]) + lead(f) + (f === 'liga' ? shield : 0) + (f === defender ? fort : 0);
     const att = roll(s, dice(attacker)), def = roll(s, dice(defender));
     const h = (x: number[]) => x.filter(v => v >= RULES.combatHit).length;
     const defLoss = Math.min(s.ships[sys][defender], h(att)), attLoss = Math.min(s.ships[sys][attacker], h(def));
     s.ships[sys][defender] -= defLoss; s.ships[sys][attacker] -= attLoss;
     s.stats[attacker].shipsDestroyed += defLoss; s.stats[defender].shipsDestroyed += attLoss;
+    if (s.rs) { s.rs[attacker].kills += defLoss; s.rs[defender].kills += attLoss; }
     rounds.push({ att, def, attLoss, defLoss });
   }
   let winner: Faction | null = null;
@@ -389,6 +401,7 @@ function settleTurn(s: GameState) {
 
 function refresh(s: GameState) {
   ev(s, { vis: 'all', kind: 'renovacao', text: `Renovação da ronda ${s.round}.` });
+  scorePlans(s); if (s.winner) return;
   if (s.round >= RULES.maxRounds) {
     if (RULES.endWinner === 'heg') win(s, 'heg', 'O cerco fechou-se antes de a esperança se espalhar.', `Fim da ronda ${s.round} com Esperança ${s.hope}`);
     else win(s, 'liga', 'O Farol resistiu escondido até ao fim: a Hegemonia desistiu da caça.', `Fim da ronda ${s.round} sem o Farol tomado`);
@@ -398,7 +411,10 @@ function refresh(s: GameState) {
   // chegadas
   for (const q of s.queue.filter(q => q.ready <= s.round + 0 + 0 && q.ready === s.round)) deploy(s, q);
   s.queue = s.queue.filter(q => q.ready !== s.round);
-  for (let i = 0; i < RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes; i++) probe(s, 'Sonda');
+  const hegAnt = s.plans ? withTrait(s, 'antena').filter(id => controls(hegCtx(s), 'heg', id)) : [];
+  const ligaAnt = s.plans ? withTrait(s, 'antena').filter(id => controls(s, 'liga', id) && !(id === s.farol && !s.farolRevealed)) : [];
+  for (let i = 0; i < RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes + hegAnt.length; i++) probe(s, i >= RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes ? 'Antena' : 'Sonda');
+  if (ligaAnt.length) { s.despiste = true; ev(s, { vis: 'all', kind: 'poder', faction: 'liga', system: ligaAnt[0], text: `A Liga controla a Antena de ${T(s).sys[ligaAnt[0]].name}: o sinal desta ronda vem baralhado.` }); }
   if (s.skipProbes) ev(s, { vis: 'all', kind: 'efeito', text: 'As rotas falsas custaram uma sonda à Hegemonia.' });
   s.skipProbes = 0;
   signal(s);
@@ -408,9 +424,41 @@ function refresh(s: GameState) {
     s.queue.push({ faction: f, count: n, ready: s.round + 1 });
     ev(s, { vis: 'all', kind: 'construir', faction: f, text: `${f === 'liga' ? 'A Liga' : 'A Hegemonia'} pôs ${n} nave${n > 1 ? 's' : ''} na fila, prontas na ronda ${s.round + 1}.` });
   }
+  if (s.plans) for (const id of withTrait(s, 'estaleiro')) for (const f of ['liga', 'heg'] as Faction[]) {
+    if (!controls(ctxFor(s, f), f, id) || (f === 'liga' && id === s.farol && !s.farolRevealed)) continue;
+    s.ships[id][f] += 1;
+    if (f === 'heg' && id === s.farol && !s.farolRevealed) { // os reforços dão com o Farol
+      s.farolRevealed = true; ev(s, { vis: 'all', kind: 'revelar-farol', faction: 'heg', system: id, text: `Os reforços do Estaleiro encontraram o Farol em ${T(s).sys[id].name}!` });
+      combat(s, id, 'heg', id);
+      if (s.ships[id].heg > 0 && s.ships[id].liga === 0) { win(s, 'heg', `A Hegemonia tomou o Farol em ${T(s).sys[id].name}.`, `Reforços do Estaleiro em ${T(s).sys[id].name}`); return; }
+      continue;
+    }
+    ev(s, { vis: 'all', kind: 'poder', faction: f, system: id, text: `O Estaleiro de ${T(s).sys[id].name} deu 1 nave ${f === 'liga' ? 'à Liga' : 'à Hegemonia'}.` });
+  }
+  if (s.rs) s.rs = blankRS();
   s.round++; s.phase = 'assign'; s.turn = 'liga'; s.passed = { liga: false, heg: false };
   ev(s, { vis: 'all', kind: 'ronda', text: `Começa a ronda ${s.round} de ${RULES.maxRounds}.` });
   storm(s);
+}
+/** O que a Hegemonia vê: o Farol escondido não tem naves. Os efeitos da Hegemonia usam isto para não denunciarem o Farol. */
+function hegCtx(s: GameState): GameState {
+  if (!s.farol || s.farolRevealed) return s;
+  return { ...s, ships: { ...s.ships, [s.farol]: { liga: 0, heg: s.ships[s.farol].heg } } };
+}
+const ctxFor = (s: GameState, f: Faction) => (f === 'heg' ? hegCtx(s) : s);
+function scorePlans(s: GameState) {
+  if (!s.plans) return;
+  for (const f of ['liga', 'heg'] as Faction[]) {
+    const done = s.plans[f].filter(id => planDone(ctxFor(s, f), id as any)).slice(0, RULES.plansPerRound);
+    for (const id of done) {
+      s.plans[f] = s.plans[f].filter(x => x !== id); s.plansDone![f].push(id);
+      ev(s, { vis: 'all', kind: 'plano', faction: f, text: `${f === 'liga' ? 'A Liga' : 'A Hegemonia'} cumpriu o plano «${PLAN[id].name}»: ${PLAN_REWARD[f]}.` });
+      if (f === 'liga') addHope(s, 1, `Plano «${PLAN[id].name}»`);
+      else { addHope(s, -1, ''); probe(s, 'Plano'); }
+      if (s.winner) return;
+    }
+    drawPlans(s, f);
+  }
 }
 function deploy(s: GameState, q: QueueItem) {
   let at: string | null = null;
@@ -439,6 +487,8 @@ export interface View {
   probesLeft: number; winner: Faction | null; winReason: string; decisive: string; stats: GameState['stats'];
   exp: boolean; roster: Record<Faction, string[]>; blocked: Record<string, number>; usedOnce: string[]; hopeGoal: number;
   map: MapDef; closed: string[];
+  /** v2: os meus planos (secretos), quantos tem o rival, os cumpridos (públicos) e o balanço da ronda. */
+  myPlans: string[]; rivalPlans: number; plansDone: Record<Faction, string[]>; rs: Record<Faction, RoundStats>; v2: boolean;
 }
 export function viewFor(s: GameState, me: Faction): View {
   const hide = me === 'heg' && !s.farolRevealed && !s.winner && !!s.farol;
@@ -461,5 +511,6 @@ export function viewFor(s: GameState, me: Faction): View {
     winner: s.winner, winReason: s.winReason, decisive: s.decisive, stats: structuredClone(s.stats),
     hopeGoal: s.hopeGoal, exp: s.exp, roster: structuredClone(s.roster), blocked: { ...s.blocked }, usedOnce: [...s.usedOnce],
     map: s.map ?? CLASSIC, closed: [...(s.closed ?? [])],
+    myPlans: [...(s.plans?.[me] ?? [])], rivalPlans: s.plans?.[rival].length ?? 0, plansDone: structuredClone(s.plansDone ?? { liga: [], heg: [] }), rs: structuredClone(s.rs ?? blankRS()), v2: !!s.plans,
   };
 }

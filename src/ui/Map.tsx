@@ -2,6 +2,8 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { LEADERS, REGIONS, Faction, RegionId } from '../data/regras';
 import { topo, routeKey } from '../data/mapas';
+import { traitOf } from '../data/regras';
+import { TraitGlyph } from './Ajudas';
 import { View } from '../engine/game';
 import { FarolGlyph } from './art';
 
@@ -127,7 +129,7 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
           const hp = heat?.[s.id] ?? 0;
           const tokenOff = style === 'C' ? r + 4 : r * 0.75;
           return (
-            <g key={s.id} data-sys={s.id} role="button" tabIndex={interactive ? 0 : -1} aria-label={`${s.name}, ${REGIONS[s.region]}${sh.liga ? `, ${sh.liga} naves da Liga` : ''}${sh.heg ? `, ${sh.heg} naves da Hegemonia` : ''}${marked ? ', disponível' : ''}`}
+            <g key={s.id} data-sys={s.id} role="button" tabIndex={interactive ? 0 : -1} aria-label={`${s.name}, ${REGIONS[s.region]}${view.v2 && traitOf(s.id) ? `, ${traitOf(s.id)}` : ''}${sh.liga ? `, ${sh.liga} naves da Liga` : ''}${sh.heg ? `, ${sh.heg} naves da Hegemonia` : ''}${marked ? ', disponível' : ''}`}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(s.id); } }} style={{ cursor: 'pointer', outline: 'none' }} opacity={elim ? 0.45 : 1}>
               <circle cx={s.x} cy={s.y} r={Math.max(26, r + 10)} fill="transparent" />
               {hp > 0.05 && <circle cx={s.x} cy={s.y} r={r + 10} fill="#9a4453" opacity={Math.min(0.4, hp * 1.2)} filter="url(#glow)" />}
@@ -147,6 +149,9 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
               {loyal && <circle cx={s.x} cy={s.y} r={r + 2.5} fill="none" stroke={loyal === 'liga' ? '#D7773F' : '#9a4453'} strokeWidth="2" />}
               {elim && <path d={`M${s.x - r * 0.7} ${s.y + r * 0.7} L${s.x + r * 0.7} ${s.y - r * 0.7}`} stroke="#0d1319" strokeWidth="3" strokeLinecap="round" />}
               {farolHere && <FarolGlyph x={s.x} y={s.y + 1} s={0.8} />}
+              {view.v2 && traitOf(s.id) && <g transform={`translate(${s.x - r * 0.95} ${s.y - r * 0.95}) scale(${ui})`} className="trait-badge" style={{ color: '#E8CA99' }}>
+                <circle r="8.5" fill="#1a2232" stroke="#E8CA99" strokeWidth="1.6" /><g transform="translate(-6 -6)"><TraitGlyph t={traitOf(s.id)!} size={12} /></g>
+              </g>}
               {/* rótulo */}
               <text x={s.x} y={s.y + r + (style === 'B' ? 16 : 14) * ui} textAnchor="middle" fontFamily="Nunito" fontWeight="800" fontSize={(style === 'B' ? 12.5 : 11.5) * ui} fill="#eef1ee" stroke="#0b1016" strokeWidth="3" paintOrder="stroke">{s.name}</text>
               {/* peças */}

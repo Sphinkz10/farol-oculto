@@ -1,5 +1,7 @@
 // Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
 import { MapThumb } from './MapThumb';
+import { TraitGlyph } from './Ajudas';
+import { RULES, TRAITS, TraitId } from '../data/regras';
 import { MAP_KINDS } from '../data/mapas';
 import React, { useState } from 'react';
 import { MODES, Mode } from '../engine/modes';
@@ -70,13 +72,13 @@ function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTra
 
 const LESSONS: { id: string; title: string; line: string; mode?: Mode; body: React.ReactNode }[] = [
   { id: 'farol', title: 'Equipas: esconder e caçar', line: 'A Liga esconde o Farol; a Hegemonia caça-o.', mode: 'equipas', body: <>
-    <p>Cada ronda tem três fases.</p>
+    <p>Cada ronda tem três passos.</p>
     <div className="list">
-      <div className="it"><span className="k">Atribuir</span><span>Em segredo, pões líderes em missões. Os outros ficam de reserva.</span></div>
-      <div className="it"><span className="k">Comandar</span><span>À vez: revela uma missão, move naves com um líder de reserva, ou passa. Líderes de reserva também travam as missões do rival.</span></div>
-      <div className="it"><span className="k">Renovar</span><span>Chegam naves. A Hegemonia lança 2 sondas e recebe um sinal que só é verdadeiro 2 vezes em 3.</span></div>
+      <div className="it"><span className="k">1 · Planear</span><span>Em segredo, pões líderes em missões. Os outros ficam de reserva.</span></div>
+      <div className="it"><span className="k">2 · Agir</span><span>À vez: revela uma missão, move naves com um líder de reserva, ou passa. Líderes de reserva também travam as missões do rival.</span></div>
+      <div className="it"><span className="k">3 · Balanço</span><span>Contam-se os planos, os Estaleiros dão naves, chegam reforços. A Hegemonia lança 2 sondas e recebe um sinal que só é verdadeiro 2 vezes em 3.</span></div>
     </div>
-    <p className="note">A Liga ganha com 6 de Esperança ou se o Farol aguentar 6 rondas. A Hegemonia ganha se tomar o Farol.</p>
+    <p className="note">A Liga ganha com {RULES.hopeToWin + RULES.v2HopeBonus} de Esperança ou se o Farol aguentar 6 rondas. A Hegemonia ganha se tomar o Farol.</p>
   </> },
   { id: 'rotas', title: 'Rotas de Contrato', line: 'Guerra de Fações e Cada um por si.', mode: 'guerra', body: <>
     <p>Todas as frotas dão ordens ao mesmo tempo e em segredo: um destino a até 2 saltos e uma postura.</p>
@@ -90,7 +92,13 @@ const LESSONS: { id: string; title: string; line: string; mode?: Mode; body: Rea
   { id: 'sangue', title: 'Expansão Sangue Novo', line: 'Escolhe 3 de 5 líderes.', mode: 'equipas', body: <>
     <p>Antes de começar, cada fação escolhe 3 dos seus 5 líderes. Há 4 líderes novos e 6 missões novas.</p>
     <div className="cast">{LEADERS.filter(l => l.exp).map(l => <div key={l.id} className="cast-card"><PortraitArt id={l.id} size={64} /><b>{l.name.split(' ')[0]}</b><span>{l.ability}</span></div>)}</div>
-    <p className="note">Com a expansão a Liga precisa de 7 de Esperança, a Hegemonia começa com mais 2 naves e lança 3 sondas por ronda.</p>
+    <p className="note">Com a expansão a Liga precisa de mais 1 de Esperança, a Hegemonia começa com mais 2 naves e lança 3 sondas por ronda.</p>
+  </> },
+  { id: 'planos', title: 'Planos e poderes', line: 'O que te dá vantagem no mapa.', mode: 'equipas', body: <>
+    <p>Cada lado tem 2 <b>planos secretos</b>. No fim da ronda cumpre no máximo um: a Liga ganha +1 Esperança, a Hegemonia tira 1 Esperança e lança uma sonda. A faixa por baixo do marcador mostra-os sempre.</p>
+    <p><b>Controlas</b> um sistema quando tens lá naves e o rival não, ou quando ele te é leal e o rival não tem lá naves.</p>
+    <div className="list">{(Object.keys(TRAITS) as TraitId[]).map(t => <div key={t} className="it"><span className="k trait-k"><TraitGlyph t={t} size={14} />{TRAITS[t].name}</span><span>{TRAITS[t].text}</span></div>)}</div>
+    <p className="note">O Farol escondido não ativa poderes: isso denunciava-o. As Grutas são a exceção, porque só o escondem melhor.</p>
   </> },
   { id: 'mapas', title: 'Mapas', line: 'Galáxia nova, Nebulosa ou Clássico.', body: <>
     <div className="cast">{MAP_KINDS.map(k => <div key={k.id} className="cast-card"><MapThumb kind={k.id} /><b>{k.name}</b><span>{k.line}</span></div>)}</div>

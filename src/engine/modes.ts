@@ -7,7 +7,7 @@ import { MapKind, mapFor } from '../data/mapas';
 import { CState, CAction, CView, newContracts, applyC, viewC, botC, TEAMS } from './contratos';
 
 export type Mode = 'equipas' | 'guerra' | 'livre';
-export const RULES_VERSION = '2026.12.08-3';
+export const RULES_VERSION = '2026.12.08-v2';
 export interface Seat { name: string; bot: boolean; team: string }
 export interface Layout { id: string; label: string; teams: string[] } // uma entrada por lugar
 
