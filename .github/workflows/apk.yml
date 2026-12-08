@@ -24,6 +24,7 @@ jobs:
         run: |
           mkdir -p ci-logs
           npm ci 2>&1 | tee ci-logs/npm.log
+          rm -f public/farol-oculto.apk public/apk.json   # não meter o APK anterior dentro do novo
           npx vite build 2>&1 | tee ci-logs/vite.log
       - name: Projeto Android
         run: |
