@@ -16,6 +16,7 @@ import { GoalStrip, PlansSheet, HintSheet, TraitGlyph, traitLabel } from './Ajud
 import { decide } from '../engine/bot';
 import { missionOdds, combatOdds, pct } from '../engine/odds';
 import type { PersonaId } from '../engine/bot';
+import { Ficha } from './Ficha';
 import { traitOf } from '../data/regras';
 
 export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean; persona?: PersonaId; /** ajudas (ligadas por omissão) */ odds?: boolean; hint?: boolean }
@@ -450,9 +451,8 @@ function SystemSheet({ view, id, onClose }: { view: View; id: string; onClose: (
 function LeaderSheet({ id, onClose }: { id: string; onClose: () => void }) {
   const l = LEAD[id];
   return (
-    <Sheet title={l.name} onClose={onClose}>
-      <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}><Portrait id={id} size={88} /><div className="kv"><span>Cargo</span><b>{l.title}</b><span>Comando</span><b>{l.comando} · dados em combate</b><span>Intriga</span><b>{l.intriga} · dados em missões</b></div></div>
-      <p className="lead-in">{l.attitude} Adereço: {l.prop}.</p>
+    <Sheet title={l.name} onClose={onClose} foot={<button className="btn wide" onClick={onClose}>Voltar ao jogo</button>}>
+      <Ficha id={id} compact />
     </Sheet>
   );
 }
@@ -541,7 +541,7 @@ function CombatScene({ c, shown }: { c: NonNullable<GameEvent['combat']>; shown:
 
 /** Expansão Sangue Novo: o capitão escolhe 3 de 5 líderes. */
 function DraftPick({ view, me, captain, onPick }: { view: View; me: Faction; captain: boolean; onPick: (ids: string[]) => void }) {
-  const [sel, setSel] = useState<string[]>([]);
+  const [sel, setSel] = useState<string[]>([]); const [info, setInfo] = useState<string | null>(null);
   const done = view.roster[me].length > 0;
   const pool = poolOf(me);
   if (done || !captain) return <section className="scr"><div className="end-top"><Lume size={90} className="lume-hero" /><h1>{done ? 'Tripulação pronta' : 'O capitão escolhe'}</h1><p className="sub">{done ? `À espera ${me === 'liga' ? 'da Hegemonia' : 'da Liga'}.` : 'O primeiro comandante da tua fação escolhe os 3 líderes.'}</p><span className="spin" /></div></section>;
@@ -551,13 +551,14 @@ function DraftPick({ view, me, captain, onPick }: { view: View; me: Faction; cap
       <div className="form">
         <div className="draft">{pool.map(l => {
           const on = sel.includes(l.id);
-          return <button key={l.id} className="draft-card" aria-pressed={on} disabled={!on && sel.length >= 3} onClick={() => { setSel(on ? sel.filter(x => x !== l.id) : [...sel, l.id]); sound.select(); }}>
+          return <div key={l.id} className="draft-wrap"><button className="draft-card" aria-pressed={on} disabled={!on && sel.length >= 3} onClick={() => { setSel(on ? sel.filter(x => x !== l.id) : [...sel, l.id]); sound.select(); }}>
             <Portrait id={l.id} size={76} />
             <span className="tx"><b>{l.name}{l.exp ? <em>novo</em> : null}</b><span className="bars"><i style={{ width: `${l.comando * 33}%` }} /><i className="b" style={{ width: `${l.intriga * 33}%` }} /></span>
               <span className="st">Comando {l.comando} · Intriga {l.intriga}</span>{l.ability && <span className="ab">{l.ability}</span>}</span>
-          </button>;
+          </button><button className="draft-info" aria-label={`Ficha de ${l.name}`} onClick={() => setInfo(l.id)}>Ficha</button></div>;
         })}</div>
       </div>
+      {info && <LeaderSheet id={info} onClose={() => setInfo(null)} />}
       <div className="actions one"><button className="btn" disabled={sel.length !== 3} onClick={() => onPick(sel)}>{sel.length === 3 ? 'Confirmar tripulação' : `Escolhe mais ${3 - sel.length}`}</button></div>
     </section>
   );

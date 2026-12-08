@@ -1,5 +1,8 @@
 // Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
 import { CAMPAIGN, totalStars } from '../data/campanha';
+import { BIOS, STAT_HELP, FACTION_HELP } from '../data/elenco';
+import { Ficha, Pips } from './Ficha';
+import { PERSONAS } from '../engine/bot';
 import { MapThumb } from './MapThumb';
 import { I, Ico, IconId } from './icons';
 import { INSTALLED, NATIVE } from './origin';
@@ -34,7 +37,6 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
   tab: Tab; setTab: (t: Tab) => void; resume: Resume | null; online: boolean; tutorialDone: boolean; settings: Settings; setSettings: (s: Settings) => void;
   onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void; onWeekly: (seed: number) => void;
 }) {
-  const claimable = toClaim(loadProfile()).length;
   return (
     <section className="scr home">
       <div className="home-body">
@@ -44,14 +46,21 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
         {tab === 'elenco' && <Elenco />}
         {tab === 'opcoes' && <Opcoes settings={settings} setSettings={setSettings} onResetTutorial={onResetTutorial} version={version} theme={theme} setTheme={setTheme} />}
       </div>
-      <nav className="tabbar" aria-label="Navegação principal">
-        {TABS.map(([t, label]) => (
-          <button key={t} className={tab === t ? 'on' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => { setTab(t); sound.select(); }}>
-            <span className="ti">{TabIcon[t]}</span>{t === 'feitos' && claimable > 0 && <span className="bdg">{claimable}</span>}<span>{label}</span>
-          </button>
-        ))}
-      </nav>
     </section>
+  );
+}
+
+/** Barra de navegação de todos os ecrãs. Em jogo fica compacta; tocar leva ao separador (a partida fica guardada). */
+export function NavBar({ tab, onTab, compact, turns = 0 }: { tab: Tab | null; onTab: (t: Tab) => void; compact?: boolean; turns?: number }) {
+  const claimable = toClaim(loadProfile()).length;
+  return (
+    <nav className={`tabbar ${compact ? 'compact' : ''}`} aria-label="Navegação principal">
+      {TABS.map(([t, label]) => (
+        <button key={t} className={tab === t ? 'on' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => { onTab(t); sound.select(); }}>
+          <span className="ti">{TabIcon[t]}</span>{t === 'feitos' && claimable > 0 && <span className="bdg">{claimable}</span>}{t === 'inicio' && turns > 0 && <span className="bdg">{turns}</span>}<span>{label}</span>
+        </button>
+      ))}
+    </nav>
   );
 }
 
@@ -160,30 +169,33 @@ function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTrain
 
 function Elenco() {
   const [sel, setSel] = useState<string | null>(null);
+  const [f, setF] = useState<'liga' | 'heg'>('liga');
   const S = LEADERS.find(l => l.id === sel);
+  const list = LEADERS.filter(l => l.faction === f);
   return (
     <div className="page">
       <h2 className="page-t">Elenco</h2>
-      {(['liga', 'heg'] as const).map(f => (
-        <div key={f}>
-          <p className="sec-t fac-t"><TeamEmblem team={f} size={18} />{f === 'liga' ? 'Liga Livre' : 'Hegemonia Carmesim'}</p>
-          <div className="cast">{LEADERS.filter(l => l.faction === f).map(l => (
-            <button key={l.id} className="cast-card" onClick={() => setSel(l.id)}>
-              <PortraitArt id={l.id} size={86} />
-              <b>{l.name.split(' ')[0]}</b><span>{l.title}{l.exp ? ' · novo' : ''}</span>
-              <span className="bars"><i style={{ width: `${l.comando * 33}%` }} /><i className="b" style={{ width: `${l.intriga * 33}%` }} /></span>
-            </button>))}</div>
-        </div>
-      ))}
+      <div className="seg" role="group" aria-label="Fação">
+        <button aria-pressed={f === 'liga'} onClick={() => setF('liga')}>Liga Livre</button>
+        <button aria-pressed={f === 'heg'} onClick={() => setF('heg')}>Hegemonia</button>
+      </div>
+      <p className="fac-line">{FACTION_HELP[f]}</p>
+      <div className="roster">{list.map(l => (
+        <button key={l.id} className={`roster-row ${l.faction}`} onClick={() => { setSel(l.id); sound.select(); }}>
+          <PortraitArt id={l.id} size={64} />
+          <span className="tx"><b>{l.name}</b><span>{l.title} · {BIOS[l.id]?.role}{l.exp ? ' · Sangue Novo' : ''}</span>
+            <span className="mini-stats"><span>Comando</span><Pips n={l.comando} c="var(--liga)" /><span>Intriga</span><Pips n={l.intriga} c="var(--holo)" /></span>
+          </span>
+        </button>))}</div>
+      <p className="sec-t">O que querem dizer os valores</p>
+      <div className="list"><div className="it"><span>{STAT_HELP.comando}</span></div><div className="it"><span>{STAT_HELP.intriga}</span></div></div>
+      <p className="sec-t">Comandantes rivais (contra bots)</p>
+      <div className="list">{Object.values(PERSONAS).map(p => <div key={p.id} className="it"><span style={{ flex: 1 }}><b>{p.name}</b><br /><span className="lead-in">{p.line}</span></span></div>)}</div>
       <p className="sec-t">Conselheira</p>
-      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b></span><Info title="Lume">Sonda-conselheira da Liga. Dá as dicas do treino.</Info></div>
+      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b><span>Sonda-conselheira da Liga. É ela que te guia no treino.</span></span></div>
       <p className="sec-t">Fações das Rotas de Contrato</p>
-      <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span style={{ flex: 1 }}><b>{t.name}</b></span><Info title={t.name}>{t.trait}</Info></div>)}</div>
-      {S && <Sheet title={S.name} onClose={() => setSel(null)}>
-        <div className="cast-detail"><PortraitArt id={S.id} size={150} />
-          <div className="kv"><span>Cargo</span><b>{S.title}</b><span>Comando</span><b>{S.comando}</b><span>Intriga</span><b>{S.intriga}</b>{S.ability && <><span>Habilidade</span><b>{S.ability}</b></>}</div></div>
-        <p className="lead-in">{S.attitude}</p>
-      </Sheet>}
+      <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span style={{ flex: 1 }}><b>{t.name}</b><br /><span className="lead-in">{t.trait}</span></span></div>)}</div>
+      {S && <Sheet title={S.name} onClose={() => setSel(null)} foot={<button className="btn wide" onClick={() => setSel(null)}>Fechar</button>}><Ficha id={S.id} /></Sheet>}
     </div>
   );
 }

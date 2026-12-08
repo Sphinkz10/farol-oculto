@@ -169,3 +169,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - **Partidas por turnos**: «As tuas partidas» em Com amigos (servidor `mine`), aviso `turn` empurrado quando chega a tua vez noutra sala, notificação do navegador com a app em segundo plano, contador no mosaico do Início.
 - Provas: 43 testes; `scripts/experiencia.py` (campanha completa com desfazer, resumo e revelação); teste de turnos por WebSocket; capturas em `evidencia/exp/`.
 - Limite: no iPhone os avisos web só funcionam com a app instalada no ecrã principal (iOS 16.4+) e com ela aberta em segundo plano; avisos com a app fechada pedem push com service worker (próximo passo, sem custos).
+
+## 2026-12-08 — Barra sempre presente e fichas das personagens
+- A barra de navegação passou do Início para o `App`: aparece em todos os ecrãs (modo, campanha, salas, partida). Dentro do jogo fica compacta; tocar num separador sai para esse separador e a partida fica guardada para retomar.
+- Elenco novo: separador Liga/Hegemonia, linha a explicar cada fação, lista com retrato e valores, e ficha completa (`src/ui/Ficha.tsx`, textos em `src/data/elenco.ts`): história, papel, como jogar, com quem combina, cuidado com quem, o que são Comando e Intriga. Também mostra os 4 comandantes rivais.
+- A mesma ficha abre ao tocar num líder durante o jogo e no botão «Ficha» da escolha de tripulação (Sangue Novo).
+- Prova: `scripts/navbar.py` confirma a barra visível em 9 ecrãs a 360×640 e 412×915; capturas em `evidencia/nav/`.

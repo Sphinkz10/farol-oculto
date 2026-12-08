@@ -9,7 +9,7 @@ import { Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle, Info } from './kit';
 import { useNet, PubRoom, savedRoom, savedName, rememberName, notifyTurn, notifyState, setNotify, MyRoom, forgetRoom } from './net';
 import { sound } from './sound';
-import { Home, Tab, Story } from './Home';
+import { Home, Tab, Story, NavBar } from './Home';
 import { ModeArt } from './scenes';
 import { MapThumb } from './MapThumb';
 import { MapKind, MAP_KINDS, parseGalaxyCode, galaxyCode, formatCode, generateMap } from '../data/mapas';
@@ -94,7 +94,11 @@ export default function App() {
     else body = <RoomScreen room={net.room} err={net.err} online={net.online} send={net.send} onLeave={() => { net.leave(); go({ k: 'menu' }); }} />;
   } else body = <Waiting text="A carregar…" onBack={() => go({ k: 'menu' })} />;
   const menuish = screen.k !== 'solo' && !(screen.k === 'room' && net.room?.status === 'playing');
-  return <div id="app" data-theme={theme} className={menuish ? 'menuish' : ''}>{menuish && <CosmosSky />}{body}</div>;
+  const turns = net.mine?.filter(r => r.yourTurn).length ?? 0;
+  return <div id="app" data-theme={theme} className={menuish ? 'menuish' : 'ingame'}>
+    <div className="stage">{menuish && <CosmosSky />}{body}</div>
+    <NavBar tab={screen.k === 'menu' ? tab : null} compact={!menuish} turns={turns} onTab={t => { setTab(t); if (screen.k !== 'menu') go({ k: 'menu' }); }} />
+  </div>;
 }
 
 function Waiting({ text, onBack }: { text: string; onBack: () => void }) {
