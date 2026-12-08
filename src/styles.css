@@ -306,3 +306,12 @@ button { font: inherit; color: inherit; }
 .hero-wrap .hero { flex: 1; height: auto; min-height: 230px; }
 .home-actions { margin-top: 0; }
 .fac-t { margin-bottom: 0 !important; }
+
+/* ---------- v5: menos texto, botão «i» ---------- */
+.info-btn { width: 32px; height: 32px; flex: none; border-radius: 50%; border: 2px solid var(--line); background: var(--s2); color: var(--mut); font: italic 700 17px Georgia, serif; cursor: pointer; display: grid; place-items: center; position: relative; padding: 0; }
+.info-btn::after { content: ''; position: absolute; inset: -7px; }
+.info-btn:active { background: var(--s3); color: var(--tx); }
+.sh-head .info-btn { justify-self: start; margin-left: 6px; }
+.info-body { display: grid; gap: 10px; font-size: 15px; line-height: 1.4; }
+.opt .info-btn { margin-left: auto; }
+.seat .tx span:empty { display: none; }

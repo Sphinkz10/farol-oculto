@@ -6,7 +6,7 @@ import { Action } from '../engine/game';
 import { FarolGame, Settings } from './FarolGame';
 import { RotasGame, teamColor } from './RotasGame';
 import { Lume, Icon, Emblem } from './art';
-import { Sheet, Toggle } from './kit';
+import { Sheet, Toggle, Info } from './kit';
 import { useNet, PubRoom, savedRoom, savedName, rememberName } from './net';
 import { sound } from './sound';
 import { Home, Tab } from './Home';
@@ -91,16 +91,14 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: 
         <div className="field"><div className="lbl">Modo</div>
           <div className="opts">{(Object.keys(MODES) as Mode[]).map(m => (
             <button key={m} className="opt" aria-pressed={mode === m} onClick={() => { setMode(m); sound.select(); }}>
-              <ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b><span>{MODES[m].line}</span></span>
+              <ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b></span><Info title={MODES[m].name}><p>{MODES[m].line}</p><p className="lead-in">{MODES[m].win}</p></Info>
             </button>))}</div>
         </div>
         <div className="field"><div className="lbl">Lugares</div>
           <div className="seg wrap" role="group">{MODES[mode].layouts.map(l => <button key={l.id} aria-pressed={layout[mode] === l.id} onClick={() => setLayout({ ...layout, [mode]: l.id })}>{l.label}</button>)}</div>
-          <p className="hint">{MODES[mode].win}</p>
         </div>
         {!friends && mode !== 'livre' && <div className="field"><div className="lbl">O teu lado</div>
           <div className="seg wrap" role="group">{myTeams.map(t => <button key={t} aria-pressed={L.teams[seat] === t} onClick={() => setSeat(L.teams.indexOf(t))}>{mode === 'guerra' ? TEAMS[t].name : t === 'liga' ? 'Liga Livre' : 'Hegemonia'}</button>)}</div>
-          {mode === 'guerra' && <p className="hint">{TEAMS[L.teams[seat]].trait}</p>}
         </div>}
         <button className="linkish" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Menos opções' : 'Mais opções: bots, som e animações'}</button>
         {more && <div className="field" style={{ display: 'grid', gap: 8 }}>
@@ -126,9 +124,8 @@ function JoinScreen({ code: initial, err, online, onBack, onJoin }: { code?: str
   const ok = code.trim().length >= 4 && name.trim().length > 0 && online === 'on';
   return (
     <section className="scr">
-      <div className="bar"><button className="icon-btn" onClick={onBack} aria-label="Voltar">{Icon.back}</button><h2>{initial ? 'Convite recebido' : 'Entrar numa sala'}</h2><span /></div>
+      <div className="bar"><button className="icon-btn" onClick={onBack} aria-label="Voltar">{Icon.back}</button><h2>{initial ? `Sala ${initial}` : 'Entrar numa sala'}</h2><span /></div>
       <div className="form">
-        {initial ? <div className="note">Foste convidado para a sala <b>{initial}</b>. Escreve o teu nome para entrar.</div> : null}
         {!initial && <div className="field"><div className="lbl">Código da sala</div><input className="inp code" value={code} maxLength={6} autoCapitalize="characters" autoComplete="off" onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="ABCDE" /></div>}
         <div className="field"><div className="lbl">O teu nome</div><input className="inp" value={name} maxLength={24} onChange={e => setName(e.target.value)} placeholder="Como te vão ver na sala" /></div>
         {err && <div className="note" role="alert" style={{ borderLeftColor: '#ffb4a0' }}>{err}</div>}
@@ -154,8 +151,7 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
       <div className="bar"><button className="icon-btn" onClick={onLeave} aria-label="Sair da sala">{Icon.back}</button><h2>Sala {room.code}</h2><span /></div>
       <div className="form">
         <div className="console">
-          <div className="c-head"><h3>{MODES[room.mode].name} · {L.label}</h3>{host && <div className="meta"><button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setSetup(true)}>Mudar</button></div>}</div>
-          <p className="c-body" style={{ WebkitLineClamp: 4 }}>{MODES[room.mode].win} Ao vivo: todos jogam ao mesmo tempo; se a ligação cair, voltas ao mesmo lugar.</p>
+          <div className="c-head"><h3>{MODES[room.mode].name} · {L.label}</h3><div className="meta">{host && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setSetup(true)}>Mudar</button>}<Info title={MODES[room.mode].name}><p>{MODES[room.mode].win}</p><p className="lead-in">Ao vivo: todos jogam ao mesmo tempo. Se a ligação cair, voltas ao mesmo lugar.</p></Info></div></div>
           <div className="invite"><span className="lnk">{link.replace(/^https?:\/\//, '')}</span><button className="btn sm" onClick={copy}>{copied ? 'Copiado' : 'Copiar convite'}</button></div>
         </div>
         {teams.map(t => (
@@ -165,7 +161,7 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
               <div key={i} className={`seat ${i === room.you ? 'me' : ''}`}>
                 <span className="dot" style={{ background: teamColor(room, t) }} />
                 <span className="tx"><b>{s.bot ? 'Bot' : s.taken ? s.name : 'Lugar livre'}{i === room.you ? ' (tu)' : ''}{i === room.host ? ' · anfitrião' : ''}</b>
-                  <span>{s.bot ? 'Joga sozinho' : !s.taken ? 'À espera de alguém com o convite' : !s.online ? 'Sem ligação' : s.ready ? 'Pronto' : 'Ainda não está pronto'}</span></span>
+                  <span>{s.bot ? '' : !s.taken ? 'Livre' : !s.online ? 'Sem ligação' : s.ready ? 'Pronto' : ''}</span></span>
                 {!s.taken && host && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => send({ t: 'bot', seat: i, on: !s.bot })}>{s.bot ? 'Abrir lugar' : 'Pôr bot'}</button>}
                 {!s.taken && !s.bot && i !== room.you && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => send({ t: 'seat', seat: i })}>Sentar aqui</button>}
                 {s.taken && !s.bot && <span className={`rd ${s.ready ? 'on' : ''}`} aria-label={s.ready ? 'Pronto' : 'Por confirmar'} />}
@@ -175,7 +171,7 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
         {err && <div className="note" role="alert" style={{ borderLeftColor: '#ffb4a0' }}>{err}</div>}
         {online !== 'on' && <div className="note">Sem ligação. A tentar voltar…</div>}
       </div>
-      <p className="hint" style={{ textAlign: 'center' }}>{missing.length ? `Falta: ${missing.map(s => s.taken ? s.name : 'lugar livre').join(', ')}` : host ? 'Estão todos prontos.' : 'À espera do anfitrião.'}</p>
+      <p className="hint" style={{ textAlign: 'center' }}>{missing.length ? `Faltam ${missing.length}` : host ? 'Todos prontos' : 'À espera do anfitrião'}</p>
       {!me?.ready ? <div className="actions one"><button className="btn" onClick={() => send({ t: 'ready', on: true })}>Estou pronto</button></div>
         : <div className="actions">
           <button className="btn sec" onClick={() => send({ t: 'ready', on: false })}>Não estou</button>
@@ -190,9 +186,8 @@ function SetupSheet({ room, onClose, send }: { room: PubRoom; onClose: () => voi
   const L = MODES[mode].layouts.find(l => l.id === layout) ?? MODES[mode].layouts[0];
   return (
     <Sheet title="Modo e lugares" onClose={onClose} foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" onClick={() => { send({ t: 'setup', mode, layout: L.id }); onClose(); }}>Aplicar</button></>} two>
-      <div className="opts">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className="opt" aria-pressed={mode === m} onClick={() => { setMode(m); setLayout(MODES[m].layouts[0].id); }}><ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b><span>{MODES[m].line}</span></span></button>)}</div>
+      <div className="opts">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className="opt" aria-pressed={mode === m} onClick={() => { setMode(m); setLayout(MODES[m].layouts[0].id); }}><ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b></span></button>)}</div>
       <div className="seg wrap">{MODES[mode].layouts.map(l => <button key={l.id} aria-pressed={L.id === l.id} onClick={() => setLayout(l.id)}>{l.label}</button>)}</div>
-      <p className="note">{MODES[mode].win} As pessoas na sala são redistribuídas pelos {L.teams.length} lugares; os que sobrarem ficam com bots.</p>
     </Sheet>
   );
 }

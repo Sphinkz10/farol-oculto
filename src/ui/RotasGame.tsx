@@ -6,7 +6,7 @@ import { CAction, C_RULES, TEAMS, SEAT_COLORS } from '../engine/contratos';
 import { SeatView, teamLabel } from '../engine/modes';
 import { GalaxyMap } from './Map';
 import { Lume, Icon } from './art';
-import { Sheet } from './kit';
+import { Sheet, Info } from './kit';
 import { sound } from './sound';
 
 type RV = Extract<SeatView, { mode: 'guerra' | 'livre' }>;
@@ -85,13 +85,11 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
       <button className="ticker" onClick={() => setOv('log')}><span className="dot" /><span className="t">{lastEv?.text ?? 'A partida começou.'}</span><span className="all">Registo</span></button>
 
       <div className="console">
-        <div className="c-head"><h3>{title}</h3><div className="meta"><span className="chip" style={{ background: teamColor(sv, sv.team), color: '#fff' }}>Em {SYS[me.at].name}</span></div></div>
-        <p className="c-body">{body}</p>
+        <div className="c-head"><h3>{title}</h3><div className="meta"><span className="chip" style={{ background: teamColor(sv, sv.team), color: '#fff' }}>{SYS[me.at].name}</span><Info title={title}><p>{body}</p><p className="lead-in">Comércio carrega e entrega contratos (caixas com o valor). Ataque luta com a frota inimiga mais forte no destino.</p></Info></div></div>
         {!v.myOrder && <div className="seg" role="group" aria-label="Postura">
           <button aria-pressed={posture === 'comercio'} onClick={() => setPosture('comercio')}>Comércio</button>
           <button aria-pressed={posture === 'ataque'} onClick={() => setPosture('ataque')}>Ataque</button>
         </div>}
-        <div className="advice"><Lume size={22} /><span>{posture === 'ataque' ? 'Em ataque lutas com a frota inimiga mais forte no destino. Afundar um cargueiro deixa a carga à deriva.' : myC ? 'Entregar dá os pontos do contrato. Evita sistemas com frotas maiores em ataque.' : 'Contratos longe valem mais, mas outras frotas podem chegar primeiro.'}</span></div>
       </div>
 
       <div className={`actions ${sv.mode === 'guerra' ? '' : 'one'}`}>
@@ -103,8 +101,7 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
       {ov === 'log' && <Sheet title="Registo" onClose={() => setOv(null)}><div className="list">{[...v.log].reverse().map(e => <div key={e.seq} className="it"><span className="k">Ronda {e.round}</span><span>{e.text}</span></div>)}</div></Sheet>}
       {ov === 'rank' && <Sheet title="Classificação" onClose={() => setOv(null)}><div className="list">{v.standings.map((s, i) => <div key={s.team} className="it"><span className="k">{i + 1}.º</span><span style={{ flex: 1 }}><b>{name(s.team)}</b>{s.team === sv.team ? ' (tu)' : ''}<br /><span className="lead-in">{s.points} pts · {s.deliveries} entregas · {s.ships} naves</span></span></div>)}</div>
         {sv.mode === 'guerra' && <p className="lead-in">{TEAMS[sv.team].name}: {TEAMS[sv.team].trait}</p>}</Sheet>}
-      {ov === 'truce' && <Sheet title="Tréguas" onClose={() => setOv(null)}>
-        <p className="lead-in">Uma trégua aceite impede combate entre as duas fações durante {C_RULES.truceRounds} rondas. Só as fações envolvidas a veem.</p>
+      {ov === 'truce' && <Sheet title="Tréguas" onClose={() => setOv(null)} info={`Uma trégua aceite impede combate entre as duas fações durante ${C_RULES.truceRounds} rondas. Só as fações envolvidas a veem.`}>
         <div className="opts">{[...new Set(v.fleets.map(f => f.team))].filter(t => t !== sv.team).map(t => {
           const tr = v.truces.find(x => (x.a === t || x.b === t) && x.until >= v.round);
           const incoming = tr && !tr.accepted && tr.by === t;

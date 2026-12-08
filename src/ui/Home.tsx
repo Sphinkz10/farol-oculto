@@ -6,7 +6,7 @@ import { LEADERS } from '../data/regras';
 import { PortraitArt, TeamEmblem } from './portraits';
 import { Lume } from './art';
 import { Hero } from './hero';
-import { Sheet, Toggle } from './kit';
+import { Sheet, Toggle, Info } from './kit';
 import { Settings } from './FarolGame';
 import { savedName, rememberName } from './net';
 import { sound } from './sound';
@@ -54,7 +54,7 @@ function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTra
       </div>
       <div className="home-actions">
         {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
-        {!tutorialDone && !resume && <button className="resume train" onClick={onTraining}><Lume size={40} /><span className="tx"><b>Primeira vez? Faz o treino</b><span>5 minutos, a Lume explica tudo enquanto jogas.</span></span><span className="go">Treinar</span></button>}
+        {!tutorialDone && !resume && <button className="resume train" onClick={onTraining}><Lume size={40} /><span className="tx"><b>Primeira vez? Faz o treino</b></span><span className="go">Treinar</span></button>}
         <button className="btn wide" onClick={onFriends} disabled={!online}>Jogar com amigos</button>
         <button className="btn sec wide" onClick={onSolo}>Jogar a solo</button>
         <button className="linkish center" onClick={onCode} disabled={!online}>Tenho um código de sala</button>
@@ -100,18 +100,16 @@ function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTrain
       <h2 className="page-t">Academia</h2>
       <button className="lesson main" onClick={onTraining}>
         <Lume size={56} />
-        <span className="tx"><b>Partida de treino</b><span>Jogas como Liga contra um bot cadete. A Lume aponta o que fazer em cada fase.</span></span>
+        <span className="tx"><b>Partida de treino</b></span>
         <span className={`badge ${tutorialDone ? 'done' : ''}`}>{tutorialDone ? 'Feito' : '5 min'}</span>
       </button>
       <p className="sec-t">Regras ilustradas</p>
       {LESSONS.map(l => (
         <button key={l.id} className="lesson" onClick={() => setOpen(l.id)}>
           <span className="ic">{l.id === 'farol' ? <><TeamEmblem team="liga" size={22} /><TeamEmblem team="heg" size={22} /></> : l.id === 'rotas' ? <><TeamEmblem team="cor" size={22} /><TeamEmblem team="mer" size={22} /></> : <span className="die hit">6</span>}</span>
-          <span className="tx"><b>{l.title}</b><span>{l.line}</span></span>
+          <span className="tx"><b>{l.title}</b></span>
         </button>
       ))}
-      <p className="sec-t">Modos</p>
-      <div className="list">{(Object.keys(MODES) as Mode[]).map(m => <div key={m} className="it"><span className="k">{MODES[m].name}</span><span>{MODES[m].win}</span></div>)}</div>
       {L && <Sheet title={L.title} onClose={() => setOpen(null)} foot={<button className="btn wide" onClick={() => setOpen(null)}>Percebi</button>}>{L.body}</Sheet>}
     </div>
   );
@@ -135,9 +133,9 @@ function Elenco() {
         </div>
       ))}
       <p className="sec-t">Conselheira</p>
-      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b><span>Coruja-cartógrafa de latão. Fala quando a informação muda uma decisão; toca nela para a recolher.</span></span></div>
+      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b></span><Info title="Lume">Coruja-cartógrafa de latão. Dá as dicas do treino.</Info></div>
       <p className="sec-t">Fações das Rotas de Contrato</p>
-      <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span><b>{t.name}</b><br /><span className="lead-in">{t.trait}</span></span></div>)}</div>
+      <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span style={{ flex: 1 }}><b>{t.name}</b></span><Info title={t.name}>{t.trait}</Info></div>)}</div>
       {S && <Sheet title={S.name} onClose={() => setSel(null)}>
         <div className="cast-detail"><PortraitArt id={S.id} size={150} />
           <div className="kv"><span>Cargo</span><b>{S.title}</b><span>Comando</span><b>{S.comando} · dados em combate</b><span>Intriga</span><b>{S.intriga} · dados em missões</b><span>Adereço</span><b>{S.prop}</b></div></div>

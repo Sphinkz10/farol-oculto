@@ -5,7 +5,7 @@ import { belief } from '../engine/bot';
 import { SeatView } from '../engine/modes';
 import { GalaxyMap } from './Map';
 import { Portrait, Lume, Icon, Emblem } from './art';
-import { Sheet, Toggle } from './kit';
+import { Sheet, Toggle, Info } from './kit';
 import { sound } from './sound';
 
 export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean }
@@ -141,10 +141,8 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
       </button>
 
       <div className="console" data-coach="console">
-        <div className="c-head"><h3>{title}</h3><div className="meta">{meta ?? (myQueue ? <span className="chip">Fila +{myQueue}</span> : null)}{selS && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOv({ k: 'system', id: selS.id })}>Ficha</button>}</div></div>
-        <p className="c-body">{body}</p>
+        <div className="c-head"><h3>{title}</h3><div className="meta">{meta ?? (myQueue ? <span className="chip">Fila +{myQueue}</span> : null)}<Info title={title}><p>{body}</p><p className="lead-in">{advice(view, me, heat)}</p></Info>{selS && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOv({ k: 'system', id: selS.id })}>Ficha</button>}</div></div>
         {err && <p className="c-body" role="alert" style={{ color: '#ffb4a0' }}>{err}</p>}
-        {!selS && <div className="advice"><Lume size={22} /><span>{advice(view, me, heat)}</span></div>}
         <div className="team-row">
           {leadersOf(me).map(l => {
             const mission = Object.entries(view.myOrders).find(([, lid]) => lid === l.id)?.[0];
@@ -250,9 +248,8 @@ function AssignSheet({ me, mine, onClose, onSeal }: { me: Faction; mine: Set<str
     setOrders(o); sound.select();
   };
   return (
-    <Sheet title="Atribuição" onClose={onClose}
+    <Sheet title="Atribuição" onClose={onClose} info={<>Toca num líder e depois numa missão. Quem fica de reserva move naves e trava o rival.<br />{missionsOf(me).map(m => <span key={m.id}><br /><b>{m.name}</b>: {m.text}</span>)}</>}
       foot={<><p className="sum">De reserva: <b>{res.length ? res.map(l => l.name.split(' ')[0]).join(', ') : 'ninguém'}</b></p><button className="btn sec" onClick={() => { setOrders({}); setPickL(null); }}>Limpar</button><button className="btn" onClick={() => onSeal(orders)}>Selar ordens</button></>} two>
-      <p className="lead-in">1. Toca num líder. 2. Toca na missão. Toca outra vez numa missão para a libertar.</p>
       <div className="picks">
         {myL.map(l => (
           <button key={l.id} className="pick" aria-pressed={pickL === l.id} onClick={() => { setPickL(pickL === l.id ? null : l.id); sound.select(); }}>
@@ -268,8 +265,8 @@ function AssignSheet({ me, mine, onClose, onSeal }: { me: Faction; mine: Set<str
           return (
             <button key={m.id} className="opt" aria-pressed={!!who} disabled={!who && (!pickL || blocked)} onClick={() => tap(m.id)}>
               {who ? <Portrait id={who} size={40} /> : <span className="slot">+</span>}
-              <span className="tx"><b>{m.name}</b><span>{m.text}</span></span>
-              <span className="side">{blocked ? 'Precisa de Intriga' : m.kind === 'attempt' ? 'Dados de Intriga' : 'Automática'}</span>
+              <span className="tx"><b>{m.name}</b></span>
+              {blocked && <span className="side">Sem Intriga</span>}
             </button>
           );
         })}
@@ -284,12 +281,12 @@ function RevealSheet({ view, opts, me, onClose, onPick }: { view: View; opts: st
   const need = !!mis && mis.target !== 'none';
   const dice = mis ? LEAD[view.myOrders[mis.id]].intriga : 0;
   return (
-    <Sheet title="Revelar missão" onClose={onClose}
+    <Sheet title="Revelar missão" onClose={onClose} info={mis ? <>{mis.text} {mis.kind === 'resolve' ? 'Resolve-se logo.' : `${dice} dado${dice > 1 ? 's' : ''}; cada 4–6 é um sucesso.`}</> : 'Escolhe a missão e o alvo.'}
       foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" disabled={!mis || (need && !t)} onClick={() => onPick(m!, t)}>{!mis ? 'Escolhe a missão' : need && !t ? 'Escolhe o alvo' : 'Revelar'}</button></>} two>
       <p className="sec-t">Missão</p>
       <div className="opts">{opts.map(id => (
         <button key={id} className="opt" aria-pressed={m === id} onClick={() => { setM(id); setT(null); sound.select(); }}>
-          <Portrait id={view.myOrders[id]} size={40} /><span className="tx"><b>{MIS[id].name}</b><span>{MIS[id].text}</span></span>
+          <Portrait id={view.myOrders[id]} size={40} /><span className="tx"><b>{MIS[id].name}</b></span>
         </button>))}
       </div>
       {need && <>
@@ -300,7 +297,6 @@ function RevealSheet({ view, opts, me, onClose, onPick }: { view: View; opts: st
           </button>))}
         </div>
       </>}
-      {mis && <p className="note">{mis.kind === 'resolve' ? 'Resolve-se logo, sem dados.' : `Lanças ${dice} dado${dice > 1 ? 's' : ''}: cada 4–6 é um sucesso. Se o rival se opuser, precisas de mais sucessos do que ele.`}</p>}
     </Sheet>
   );
 }
@@ -317,7 +313,7 @@ function ActivateSheet({ view, me, mine, target, onClose, onGo }: { view: View; 
   else if (me === 'liga' && target === view.farol) conseq = 'As naves entram no Farol e ficam escondidas.';
   else if (me === 'liga' && s === view.farol) conseq = 'Sair do Farol deixa rasto: a Hegemonia fica a saber que está perto.';
   return (
-    <Sheet title={`Mover para ${SYS[target].name}`} onClose={onClose}
+    <Sheet title={`Mover para ${SYS[target].name}`} onClose={onClose} info={conseq}
       foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" disabled={!l || !s} onClick={() => onGo(l!, s!, n)}>Mover {n} nave{n > 1 ? 's' : ''}</button></>} two>
       <p className="sec-t">Líder que comanda</p>
       <div className="picks">{res.map(x => <button key={x.id} className="pick" aria-pressed={l === x.id} onClick={() => setL(x.id)}><Portrait id={x.id} size={44} /><b>{x.name.split(' ')[0]}</b><span>Comando {x.comando}</span></button>)}</div>
@@ -328,7 +324,7 @@ function ActivateSheet({ view, me, mine, target, onClose, onGo }: { view: View; 
         </button>))}
       </div>
       {max > 1 && <div className="stepper"><span>Quantas naves</span><div className="ctl"><button className="icon-btn" aria-label="Menos" onClick={() => setN(Math.max(1, n - 1))}>−</button><b>{n}</b><button className="icon-btn" aria-label="Mais" onClick={() => setN(Math.min(max, n + 1))}>+</button></div></div>}
-      <p className="note">{conseq}</p>
+      {enemy > 0 && <p className="note">Combate: {n} contra {enemy}</p>}
     </Sheet>
   );
 }
@@ -338,10 +334,9 @@ function OpposeSheet({ view, me, mine, onAnswer }: { view: View; me: Faction; mi
   const [l, setL] = useState<string | null>(opp[0]?.id ?? null);
   const d = LEAD[p.leader].intriga;
   return (
-    <Sheet title="Travar a missão?" onClose={() => onAnswer(null)} closable={false}
+    <Sheet title="Travar a missão?" onClose={() => onAnswer(null)} closable={false} info={<>{m.text} {LEAD[p.leader].name} lança {d} dado{d > 1 ? 's' : ''}; se te opuseres, precisa de mais sucessos do que tu. O teu líder fica usado.</>}
       foot={<><button className="btn sec" onClick={() => onAnswer(null)}>Deixar</button><button className="btn" disabled={!l} onClick={() => onAnswer(l)}>Opor com {l ? LEAD[l].name.split(' ')[0] : '…'}</button></>} two>
-      <div className="opt" style={{ cursor: 'default' }}><Portrait id={p.leader} size={44} /><span className="tx"><b>{m.name}{p.target ? ` em ${SYS[p.target].name}` : ''}</b><span>{m.text}</span></span></div>
-      <p className="lead-in">{LEAD[p.leader].name} lança {d} dado{d > 1 ? 's' : ''}. Se te opuseres, lanças os teus e ele precisa de mais sucessos. O teu líder fica usado nesta ronda.</p>
+      <div className="opt" style={{ cursor: 'default' }}><Portrait id={p.leader} size={44} /><span className="tx"><b>{m.name}{p.target ? ` em ${SYS[p.target].name}` : ''}</b></span></div>
       <div className="picks">{opp.map(x => <button key={x.id} className="pick" aria-pressed={l === x.id} onClick={() => setL(x.id)}><Portrait id={x.id} size={44} /><b>{x.name.split(' ')[0]}</b><span>Intriga {x.intriga}</span></button>)}</div>
     </Sheet>
   );
@@ -354,7 +349,6 @@ function CombatSheet({ ev, me, brief, onClose }: { ev: GameEvent; me: Faction; b
   return (
     <Sheet title={`Combate em ${SYS[c.system].name}`} onClose={onClose}
       foot={done ? <button className="btn" onClick={onClose}>Continuar</button> : <button className="btn sec" onClick={() => setShown(c.rounds.length)}>Saltar animação</button>}>
-      {c.farol && <p className="note">Combate no Farol: a Liga tem 1 dado extra de escudo.</p>}
       {c.rounds.slice(0, shown).map((r, i) => (
         <div key={i} className="cbt">
           <div className="r"><span>Ronda {i + 1} · {short(c.attacker)} ataca</span><span>perde {r.attLoss}</span></div>
@@ -363,7 +357,7 @@ function CombatSheet({ ev, me, brief, onClose }: { ev: GameEvent; me: Faction; b
           <div className="dice">{r.def.map((d, j) => <span key={j} className={`die ${d >= RULES.combatHit ? 'hit' : ''}`}>{d}</span>)}</div>
         </div>
       ))}
-      {done && <div className="result"><h3 style={{ color: c.winner === me ? 'var(--ciano)' : c.winner ? '#ffb4a0' : 'var(--tx)' }}>{c.winner === me ? 'Vitória no combate' : c.winner ? 'Derrota no combate' : 'Empate destrutivo'}</h3><p className="lead-in">{ev.text}</p></div>}
+      {done && <div className="result"><h3 style={{ color: c.winner === me ? 'var(--ciano)' : c.winner ? '#ffb4a0' : 'var(--tx)' }}>{c.winner === me ? 'Vitória no combate' : c.winner ? 'Derrota no combate' : 'Empate destrutivo'}</h3></div>}
     </Sheet>
   );
 }
@@ -373,7 +367,6 @@ function RefreshSheet({ evs, round, onClose }: { evs: GameEvent[]; round: number
   const k = (x: string) => ({ chegada: 'Chegada', sonda: 'Sonda', sinal: 'Sinal', construir: 'Fila' } as Record<string, string>)[x] ?? 'Nota';
   return (
     <Sheet title={`Fim da ronda ${round}`} onClose={onClose} foot={<button className="btn" onClick={onClose}>Começar ronda {round + 1}</button>}>
-      <p className="lead-in">Resumo automático. Não há nada para decidir.</p>
       <div className="list">{items.map(e => <div key={e.seq} className="it"><span className="k">{k(e.kind)}</span><span>{e.text}</span></div>)}</div>
     </Sheet>
   );
