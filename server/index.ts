@@ -41,7 +41,7 @@ function publicRoom(r: Room, token: string) {
   return {
     code: r.code, mode: r.mode, layout: r.layout, diff: r.diff, status: r.status, version: RULES_VERSION, app: APP_VERSION, games: r.games,
     host: r.seats.findIndex(s => s.token === r.host), you: mine,
-    seats: r.seats.map(s => ({ name: s.bot ? 'Bot' : s.name, bot: s.bot, team: s.team, taken: !!s.token, ready: s.bot || s.ready, online: !!s.token && isOnline(s.token) })),
+    seats: r.seats.map((s, i) => ({ name: s.bot ? `Bot ${i + 1}` : s.name, bot: s.bot, team: s.team, taken: !!s.token, ready: s.bot || s.ready, online: !!s.token && isOnline(s.token) })),
   };
 }
 const isOnline = (token: string) => [...conns.values()].some(c => c.token === token);
@@ -126,7 +126,7 @@ function handle(ws: WebSocket, msg: any) {
       if (!isHost || room.status !== 'lobby') return fail('Só o anfitrião começa a partida.');
       const missing = room.seats.filter(s => !s.bot && (!s.token || !s.ready));
       if (missing.length) return fail('Ainda há lugares vazios ou por confirmar.');
-      room.match = createMatch(room.mode, room.seats.map(s => ({ name: s.bot ? 'Bot' : s.name!, bot: s.bot, team: s.team })), crypto.randomInt(2 ** 31), room.diff);
+      room.match = createMatch(room.mode, room.seats.map((s, i) => ({ name: s.bot ? `Bot ${i + 1}` : s.name!, bot: s.bot, team: s.team })), crypto.randomInt(2 ** 31), room.diff);
       room.status = 'playing'; room.games++;
       broadcast(room); scheduleBots(room); return;
     }
