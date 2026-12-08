@@ -57,7 +57,9 @@ jobs:
           git config user.name "farol-ci"; git config user.email "ci@farol-oculto.invalid"
           git add public/farol-oculto.apk public/apk.json
           git commit -m "APK Android 1.${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
-          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+          git checkout -- capacitor.config.json   # a versão no user agent só serve para este build
+          ok=0; for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && ok=1 && break; sleep 5; done
+          test $ok = 1
       - name: Guardar registo se falhar
         if: failure()
         run: |
