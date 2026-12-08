@@ -29,6 +29,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   const [sel, setSel] = useState<string | null>(null);
   const [ov, setOv] = useState<Overlay>(null);
   const [fresh, setFresh] = useState(0);
+  const [flights, setFlights] = useState<{ id: string; from: string; to: string; color: string }[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const seen = useRef(view.log.length ? view.log[view.log.length - 1].seq - (view.log.length < 4 ? 99 : 0) : 0);
   const queue = useRef<Overlay[]>([]);
@@ -42,6 +43,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
       if (e.kind === 'renovacao') block = [];
       if (block) { block.push(e); continue; }
       playFor(e, me);
+      if (e.kind === 'mover' && e.from && e.system) { const f = { id: `f${e.seq}`, from: e.from, to: e.system, color: e.faction === 'liga' ? '#D7773F' : '#c66b7a' }; setFlights(x => [...x, f]); setTimeout(() => setFlights(x => x.filter(y => y.id !== f.id)), 1700); }
       if (e.kind === 'combate' && e.combat) queue.current.push({ k: 'combat', ev: e });
     }
     setFresh(f => f + 1);
@@ -128,7 +130,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
 
       <div className="board" data-coach="map">
         <GalaxyMap view={view} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }}
-          marks={actTargets} sources={sources} eliminated={elim} heat={heat} signalRegion={lastSignal} />
+          marks={actTargets} sources={sources} eliminated={elim} heat={heat} signalRegion={lastSignal} flights={flights} />
         <div className="map-tools">
           <button aria-label="Aproximar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'in' }))}>+</button>
           <button aria-label="Afastar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'out' }))}>−</button>
@@ -194,8 +196,7 @@ function Scoreboard({ view, me, onMenu, onLog }: { view: View; me: Faction; onMe
       </div>
       <div className="dial" aria-label={`Ronda ${view.round} de ${RULES.maxRounds}`}>
         <div className="n">{view.round}<span className="of">/{RULES.maxRounds}</span></div>
-        <div className="steps">{[0, 1, 2].map(i => <i key={i} className={i === phase ? 'on' : ''} />)}</div>
-        <div className="phase-name">{['Atribuição', 'Comando', 'Renovação'][phase]}</div>
+        <div className="phase-icons" aria-label={['Atribuição', 'Comando', 'Renovação'][phase]}>{PHASE_ICONS.map((ic, i) => <i key={i} className={i === phase ? 'on' : ''}>{ic}</i>)}</div>
       </div>
       <div className={`team heg ${turnF === 'heg' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#c66b7a' }} aria-label={`Hegemonia: ${used} sondas de ${PROBES}`}>
         <span className="nm"><b className={me === 'heg' ? 'mine' : ''}>{me === 'heg' ? 'Hegem. · tu' : 'Hegemonia'}</b></span>
@@ -349,6 +350,7 @@ function CombatSheet({ ev, me, brief, onClose }: { ev: GameEvent; me: Faction; b
   return (
     <Sheet title={`Combate em ${SYS[c.system].name}`} onClose={onClose}
       foot={done ? <button className="btn" onClick={onClose}>Continuar</button> : <button className="btn sec" onClick={() => setShown(c.rounds.length)}>Saltar animação</button>}>
+      <CombatScene c={c} shown={shown} />
       {c.rounds.slice(0, shown).map((r, i) => (
         <div key={i} className="cbt">
           <div className="r"><span>Ronda {i + 1} · {short(c.attacker)} ataca</span><span>perde {r.attLoss}</span></div>
@@ -357,7 +359,7 @@ function CombatSheet({ ev, me, brief, onClose }: { ev: GameEvent; me: Faction; b
           <div className="dice">{r.def.map((d, j) => <span key={j} className={`die ${d >= RULES.combatHit ? 'hit' : ''}`}>{d}</span>)}</div>
         </div>
       ))}
-      {done && <div className="result"><h3 style={{ color: c.winner === me ? 'var(--ciano)' : c.winner ? '#ffb4a0' : 'var(--tx)' }}>{c.winner === me ? 'Vitória no combate' : c.winner ? 'Derrota no combate' : 'Empate destrutivo'}</h3></div>}
+      {done && <div className="big-result" style={{ color: c.winner === me ? 'var(--ciano)' : c.winner ? '#ffb4a0' : 'var(--tx)' }}>{c.winner === me ? 'Vitória' : c.winner ? 'Derrota' : 'Empate'}</div>}
     </Sheet>
   );
 }
@@ -443,5 +445,44 @@ function End({ view, me, onRematch, onExit }: { view: View; me: Faction; onRemat
       </div>
       <div className="actions"><button className="btn sec" onClick={onExit}>Menu</button><button className="btn" onClick={onRematch}>Desforra</button></div>
     </section>
+  );
+}
+
+const PHASE_ICONS = [
+  <svg key="a" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" /><path d="M5 7 V5 a3 3 0 0 1 6 0 V7" fill="none" stroke="currentColor" strokeWidth="1.8" /></svg>,
+  <svg key="c" viewBox="0 0 16 16"><path d="M2 8 L12 3 L9 8 L12 13 Z" fill="currentColor" /></svg>,
+  <svg key="r" viewBox="0 0 16 16"><path d="M13 8 a5 5 0 1 1 -2 -4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><path d="M11 1 L12 5 L8 5 Z" fill="currentColor" /></svg>,
+];
+
+/** Cena do combate: as duas frotas frente a frente; disparos e explosões ronda a ronda. */
+function CombatScene({ c, shown }: { c: NonNullable<GameEvent['combat']>; shown: number }) {
+  const def = other(c.attacker);
+  const col = (f: Faction) => (f === 'liga' ? '#D7773F' : '#9a4453');
+  const start = c.start ?? { att: c.rounds.reduce((a, r) => a + r.attLoss, 0) + 1, def: c.rounds.reduce((a, r) => a + r.defLoss, 0) + 1 };
+  const lostBefore = (k: 'attLoss' | 'defLoss') => c.rounds.slice(0, Math.max(0, shown - 1)).reduce((a, r) => a + r[k], 0);
+  const last = c.rounds[shown - 1];
+  const side = (f: Faction, n: number, gone: number, newly: number, left: boolean) => Array.from({ length: Math.min(n, 8) }, (_, i) => {
+    const rows = Math.ceil(Math.min(n, 8) / 2); const x = left ? 52 + (i % 2) * 34 : 268 - (i % 2) * 34, y = 65 - (rows - 1) * 15 + Math.floor(i / 2) * 30;
+    const dead = i >= n - gone - newly; const boom = dead && i < n - gone;
+    if (i >= n - gone && !boom) return null;
+    return <g key={`${f}${i}-${shown}`} transform={`translate(${x} ${y})`}>
+      {!dead && <g transform={`rotate(${left ? 0 : 180}) scale(1.35)`}><path d="M-16 -2 L10 -3 L18 0 L10 3 L-16 2 L-12 0 Z M-6 -3 L-12 -9 L-2 -3 Z M-6 3 L-12 9 L-2 3 Z" fill={col(f)} stroke="#fff" strokeWidth=".8" /><circle cx={-17} r="2" fill="#ffd59a" /></g>}
+      {boom && <><circle r="10" fill="#ffd59a" className="boom" /><circle r="6" fill="#ff7a3a" className="boom" /></>}
+    </g>;
+  });
+  const beams = (n: number, fromLeft: boolean) => Array.from({ length: Math.min(n, 6) }, (_, i) => {
+    const y1 = 45 + (i % 3) * 20, y2 = 50 + ((i + 1) % 3) * 18;
+    return <line key={`${fromLeft}${i}-${shown}`} x1={fromLeft ? 110 : 210} y1={y1} x2={fromLeft ? 240 : 80} y2={y2} stroke={fromLeft ? col(c.attacker) : col(def)} strokeWidth="2.5" className="beam" style={{ animationDelay: `${i * 0.08}s` }} />;
+  });
+  return (
+    <svg viewBox="0 0 320 130" className="cscene" aria-hidden="true">
+      {Array.from({ length: 30 }, (_, i) => <circle key={i} cx={(i * 97) % 320} cy={(i * 41) % 130} r=".8" fill="#fff" opacity=".4" />)}
+      <circle cx="160" cy="200" r="110" style={{ fill: 'var(--planet2, #5a3220)' }} opacity=".7" /><circle cx="160" cy="200" r="110" fill="none" style={{ stroke: 'var(--glow, #ffcf8a)' }} strokeWidth="2" opacity=".5" />
+      <text x="160" y="22" textAnchor="middle" fontFamily="Lilita One" fontSize="14" fill="#fff" opacity=".85">Ronda {Math.max(1, shown)}</text>
+      {c.farol && <g transform="translate(290 118)"><path d="M-6 0 L-4 -30 L4 -30 L6 0 Z" fill="#E8CA99" /><circle cy="-34" r="5" fill="#ffd59a" /></g>}
+      {side(c.attacker, start.att, lostBefore('attLoss'), last ? last.attLoss : 0, true)}
+      {side(def, start.def, lostBefore('defLoss'), last ? last.defLoss : 0, false)}
+      {last && beams(last.defLoss, true)}{last && beams(last.attLoss, false)}
+    </svg>
   );
 }

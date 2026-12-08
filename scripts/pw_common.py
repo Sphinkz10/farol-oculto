@@ -19,7 +19,7 @@ def step(pg, k=0, shots=None, prefix=None):
             shots.add(label.split(' ')[0]); pg.wait_for_timeout(250); pg.screenshot(path=f"{prefix}-{label.split(' ')[0]}.png")
         foot = dlg.locator('.sh-foot .btn:not(.sec)')
         if label == 'Atribuição':
-            for li in range(dlg.locator('.pick').count() - 1, -1, -1):
+            for li in range(dlg.locator('.pick').count() - 1, 0, -1):
                 dlg.locator('.pick').nth(li).click()
                 for c in range(dlg.locator('.opt').count()):
                     o = dlg.locator('.opt').nth(c)
@@ -29,8 +29,10 @@ def step(pg, k=0, shots=None, prefix=None):
             dlg.locator('.opt').first.click()
             if not foot.is_enabled(): dlg.locator('.opt').last.click()
             (foot.click() if foot.is_enabled() else click(pg, 'Cancelar', dlg)); return True
-        if label.startswith('Mover para') or label == 'Travar a missão?':
-            (foot.click() if foot.is_enabled() else click(pg, 'Deixar', dlg)); return True
+        if label == 'Travar a missão?':
+            return click(pg, 'Deixar', dlg) or (foot.click() or True)
+        if label.startswith('Mover para'):
+            foot.click(); return True
         if label in ('Tréguas', 'Registo', 'Classificação', 'Pausa'):
             return click(pg, 'Fechar', dlg) or click(pg, 'Continuar', dlg)
         if click(pg, 'Saltar animação', dlg): return True

@@ -11,7 +11,7 @@ export interface Intel { kind: 'sonda' | 'sinal' | 'varrimento' | 'rastro'; roun
 export interface CombatRound { att: number[]; def: number[]; attLoss: number; defLoss: number }
 export interface GameEvent {
   seq: number; round: number; vis: Vis; kind: string; text: string; faction?: Faction;
-  system?: string; combat?: { system: string; attacker: Faction; rounds: CombatRound[]; winner: Faction | null; farol: boolean };
+  system?: string; from?: string; combat?: { system: string; attacker: Faction; rounds: CombatRound[]; winner: Faction | null; farol: boolean; start?: { att: number; def: number } };
   roll?: { att: number[]; def: number[] | null; ok: boolean };
 }
 export interface QueueItem { faction: Faction; count: number; ready: number }
@@ -181,7 +181,7 @@ export function apply(prev: GameState, a: Action): GameState {
           text: hiddenTo ? `Naves da Liga saíram de ${sName} por uma rota oculta.` : `${n} nave${n > 1 ? 's' : ''} da Liga surgi${n > 1 ? 'ram' : 'u'} em ${tName}, vindas de uma rota oculta.` });
         s.intel.heg.push({ kind: 'rastro', round: s.round, system: hiddenTo ? a.source : a.target, systems: SYSTEMS.map(x => x.id).filter(x => DIST[x][hiddenTo ? a.source : a.target] <= RULES.moveRange) });
       } else {
-        ev(s, { vis: 'all', kind: 'mover', faction: f, system: a.target, text: `${l.name} levou ${n} nave${n > 1 ? 's' : ''} de ${sName} para ${tName}.` });
+        ev(s, { vis: 'all', kind: 'mover', faction: f, system: a.target, from: a.source, text: `${l.name} levou ${n} nave${n > 1 ? 's' : ''} de ${sName} para ${tName}.` });
       }
       if (f === 'heg' && a.target === s.farol && !s.farolRevealed) {
         s.farolRevealed = true;
@@ -286,7 +286,7 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
   const defender = other(attacker); const rounds: CombatRound[] = [];
   const isFarol = sys === s.farol;
   const lead = (f: Faction) => leadersOf(f).filter(l => s.leaderAt[l.id] === sys).reduce((a, l) => Math.max(a, l.comando), 0);
-  const startHeg = s.ships[sys].heg;
+  const startHeg = s.ships[sys].heg; const start = { att: s.ships[sys][attacker], def: s.ships[sys][defender] };
   for (let r = 0; r < RULES.maxCombatRounds && s.ships[sys].liga > 0 && s.ships[sys].heg > 0 || (r === 0 && isFarol && attacker === 'heg' && s.ships[sys].heg > 0); r++) {
     const dice = (f: Faction) => Math.min(RULES.maxShipDice, s.ships[sys][f]) + lead(f) + (f === 'liga' && isFarol ? RULES.farolShield : 0);
     const att = roll(s, dice(attacker)), def = roll(s, dice(defender));
@@ -304,7 +304,7 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
   const name = SYS[sys].name;
   const text = winner === null ? `Combate em ${name}: as duas frotas foram destruídas.`
     : `Combate em ${name}: ${winner === 'liga' ? 'a Liga' : 'a Hegemonia'} ${winner === attacker ? 'venceu' : 'resistiu'}.`;
-  ev(s, { vis: 'all', kind: 'combate', faction: attacker, system: sys, text, combat: { system: sys, attacker, rounds, winner, farol: isFarol } });
+  ev(s, { vis: 'all', kind: 'combate', faction: attacker, system: sys, text, combat: { system: sys, attacker, rounds, winner, farol: isFarol, start } });
   if (startHeg > 0 && s.ships[sys].heg === 0 && winner === 'liga' && RULES.combatHope) addHope(s, RULES.combatHope, `Vitória da Liga em ${name}`);
 }
 

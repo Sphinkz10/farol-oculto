@@ -20,8 +20,11 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
   const [posture, setPosture] = useState<'comercio' | 'ataque'>('comercio');
   const [ov, setOv] = useState<null | 'log' | 'truce' | 'rank' | { k: 'round'; r: number }>(null);
   const lastRound = useRef(v.round);
+  const prevAt = useRef(v.fleets.map(f => f.at));
+  const [flights, setFlights] = useState<{ id: string; from: string; to: string; color: string }[]>([]);
+  useEffect(() => { const fl = v.fleets.map((f, i) => ({ id: `r${v.round}-${i}`, from: prevAt.current[i], to: f.at, color: teamColor(sv, f.team) })).filter(x => x.from && x.from !== x.to); prevAt.current = v.fleets.map(f => f.at); if (fl.length) { setFlights(fl); setTimeout(() => setFlights([]), 1700); } }, [v.round, v.winner]);
   const bg = useMemo(blank, []);
-  useEffect(() => { if (v.round !== lastRound.current && !v.winner) { const r = lastRound.current; lastRound.current = v.round; setOv({ k: 'round', r }); setSel(null); sound.produce(); } }, [v.round]);
+  useEffect(() => { if (v.round !== lastRound.current && !v.winner) { const r = lastRound.current; lastRound.current = v.round; setSel(null); sound.move(); const t = setTimeout(() => { setOv({ k: 'round', r }); sound.produce(); }, 1500); return () => clearTimeout(t); } }, [v.round]);
   useEffect(() => { if (v.winner) (v.standings[0].team === sv.team ? sound.win() : sound.lose()); }, [v.winner]);
   const name = (team: string) => teamLabel(sv, team);
   const reach = new Set(SYSTEMS.map(s => s.id).filter(id => DIST[me.at][id] <= C_RULES.move + (sv.mode === 'guerra' && me.team === 'liga' ? 1 : 0)));
@@ -74,7 +77,7 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
       </header>
 
       <div className="board">
-        <GalaxyMap view={bg} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }} marks={v.myOrder ? new Set() : reach} tokens={tokens} cargo={cargo} />
+        <GalaxyMap view={bg} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }} marks={v.myOrder ? new Set() : reach} tokens={tokens} cargo={cargo} flights={flights} />
         <div className="map-tools">
           <button aria-label="Aproximar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'in' }))}>+</button>
           <button aria-label="Afastar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'out' }))}>−</button>

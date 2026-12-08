@@ -260,7 +260,7 @@ function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock,
     {sv.mode === 'equipas'
       ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} />
       : <RotasGame sv={sv} act={act} onPause={() => { setPause(true); onBlock?.(true); }} onRematch={onRematch} onExit={onExit} />}
-    {err && <div className="toast-err" role="alert">{err}</div>}
+    {err && !/vez|fase/i.test(err) && <div className="toast-err" role="alert">{err}</div>}
     {pause && <Sheet title="Pausa" onClose={() => { setPause(false); onBlock?.(false); }} foot={<><button className="btn sec" onClick={onExit}>Sair</button><button className="btn" onClick={() => { setPause(false); onBlock?.(false); }}>Continuar</button></>} two>
       <Toggle label="Som" hint="Efeitos e ambiente" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
       <Toggle label="Modo breve" hint="Menos animação" on={settings.brief} onChange={v => setSettings({ ...settings, brief: v })} />

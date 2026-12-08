@@ -400,3 +400,19 @@ body { background: #17325a; }
 .form.hub { justify-content: flex-start; }
 .hub-card { flex: none; }
 .form.hub .console { flex: none; }
+
+/* ---------- v8: viagem e combate ---------- */
+.fly { animation: fly 1s cubic-bezier(.45,.05,.35,1) forwards; }
+@keyframes fly { from { transform: translate(0, 0); } to { transform: translate(var(--dx), var(--dy)); } }
+.trail { animation: trail 1.6s ease forwards; }
+@keyframes trail { 0% { opacity: .9; } 100% { opacity: 0; } }
+.phase-icons { display: flex; justify-content: center; gap: 3px; margin-top: 4px; }
+.phase-icons i { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; color: var(--dim); background: rgba(0,0,0,.2); }
+.phase-icons i svg { width: 14px; height: 14px; }
+.phase-icons i.on { color: #fff; background: var(--fac); box-shadow: 0 0 8px var(--fac); }
+.cscene { width: 100%; height: auto; border-radius: 16px; background: linear-gradient(180deg, var(--sky1, #0b1424), var(--sky2, #13263f)); }
+.boom { animation: boom .6s ease-out forwards; transform-box: fill-box; transform-origin: center; }
+@keyframes boom { 0% { transform: scale(.2); opacity: 1; } 100% { transform: scale(1.6); opacity: 0; } }
+.beam { animation: beam .5s ease-out forwards; }
+@keyframes beam { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
+.big-result { font: 28px 'Lilita One'; text-align: center; }
