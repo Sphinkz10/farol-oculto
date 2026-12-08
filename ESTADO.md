@@ -94,3 +94,19 @@ Teste emulado (Chromium, 390×844 e 360×640), servidor local com persistência 
 | Interface no telemóvel emulado (375×812) | abertura carrega com o tipo de letra e ações ao polegar |
 
 Os dois clientes correram dentro do browser integrado do Rui (sessões WebSocket independentes), não em aparelhos físicos nem em redes distintas. Os testes de interface completos com Playwright foram feitos no servidor local (o ambiente de trabalho não alcança `railway.app`).
+
+## Marco 3 · Mesa de amigos (8 dez 2026, endereço público, versão e5bbd6f)
+
+Clientes WebSocket independentes (um token por pessoa) a partir do browser integrado do Rui:
+
+| Mesa | Sala cheia recusada | Reconexão do último lugar | Fim | Fugas de segredo | Desforra noutro modo |
+|---|---|---|---|---|---|
+| Equipas 3×3, 6 humanos (nome longo incluído) | sim | mesmo lugar | Liga por resistência | 0 em 1 071 mensagens | Guerra 3 duplas, 6 pessoas mantidas |
+| Guerra de Fações 4 duplas, 8 humanos | sim | mesmo lugar | desempate visível | 0 em 11 096 mensagens | Cada um por si 8, 8 pessoas mantidas |
+| Cada um por si, 8 humanos | sim | mesmo lugar | desempate visível | 0 em 6 449 mensagens | Guerra 4 duplas, 8 pessoas mantidas |
+
+Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outros lugares, semente ou baralho de sondas em qualquer mensagem. Os jogadores automáticos ficam parados (ordens neutras), por isso os resultados testam regras e rede, não a diversão.
+
+**Falta para fechar o marco 3:** uma mesa com pessoas reais. **Marco 4:** telemóveis físicos, redes distintas, 3–5 estreantes observados.
+
+**Decisão pendente do Rui:** gerar retratos raster com Figma AI tem custo em créditos.
