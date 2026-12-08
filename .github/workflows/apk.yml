@@ -51,13 +51,13 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk public/farol-oculto.apk
           SIZE=$(stat -c%s public/farol-oculto.apk)
           echo "{\"version\":\"1.${GITHUB_RUN_NUMBER}\",\"bytes\":${SIZE},\"date\":\"$(date -u +%Y-%m-%d)\",\"commit\":\"${GITHUB_SHA::7}\"}" > public/apk.json
-          git config user.name "farol-ci"; git config user.email "ci@farol-oculto.invalid"
+          git config user.name "Rui (APK automático)"; git config user.email "rpfd225@gmail.com"
           git add public/farol-oculto.apk public/apk.json
           git commit -m "APK Android 1.${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
           for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
       - name: Guardar registo se falhar
         if: failure()
         run: |
-          git config user.name "farol-ci"; git config user.email "ci@farol-oculto.invalid"
+          git config user.name "Rui (APK automático)"; git config user.email "rpfd225@gmail.com"
           git checkout --orphan ci-log-tmp && git rm -rf --cached . >/dev/null
           git add -f ci-logs && git commit -m "Registo do APK ${GITHUB_RUN_NUMBER}" && git push -f origin HEAD:ci-log
