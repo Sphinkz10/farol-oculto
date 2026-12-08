@@ -1,0 +1,166 @@
+// Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
+import React, { useState } from 'react';
+import { MODES, Mode } from '../engine/modes';
+import { TEAMS } from '../engine/contratos';
+import { LEADERS } from '../data/regras';
+import { PortraitArt, TeamEmblem } from './portraits';
+import { Lume } from './art';
+import { Hero } from './hero';
+import { Sheet, Toggle } from './kit';
+import { Settings } from './FarolGame';
+import { savedName, rememberName } from './net';
+import { sound } from './sound';
+
+export type Tab = 'inicio' | 'academia' | 'elenco' | 'opcoes';
+export interface Resume { label: string; detail: string; go: () => void }
+
+const TabIcon: Record<Tab, React.ReactNode> = {
+  inicio: <svg viewBox="0 0 24 24"><path d="M4 11 L12 4 L20 11 V20 H14 V14 H10 V20 H4 Z" fill="currentColor" /></svg>,
+  academia: <svg viewBox="0 0 24 24"><path d="M2 9 L12 4 L22 9 L12 14 Z" fill="currentColor" /><path d="M6 11.5 V16 C8 18 16 18 18 16 V11.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>,
+  elenco: <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="currentColor" /><path d="M2 20 C2 14 16 14 16 20 Z" fill="currentColor" /><circle cx="17" cy="9" r="2.8" fill="currentColor" opacity=".6" /><path d="M14 15 C18 13 22 15 22 20 H18" fill="currentColor" opacity=".6" /></svg>,
+  opcoes: <svg viewBox="0 0 24 24"><path d="M4 7 H20 M4 17 H20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="9" cy="7" r="2.6" fill="currentColor" /><circle cx="15" cy="17" r="2.6" fill="currentColor" /></svg>,
+};
+const TABS: [Tab, string][] = [['inicio', 'Início'], ['academia', 'Academia'], ['elenco', 'Elenco'], ['opcoes', 'Opções']];
+
+export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version }: {
+  tab: Tab; setTab: (t: Tab) => void; resume: Resume | null; online: boolean; tutorialDone: boolean; settings: Settings; setSettings: (s: Settings) => void;
+  onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string;
+}) {
+  return (
+    <section className="scr home">
+      <div className="home-body">
+        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} />}
+        {tab === 'academia' && <Academia tutorialDone={tutorialDone} onTraining={onTraining} />}
+        {tab === 'elenco' && <Elenco />}
+        {tab === 'opcoes' && <Opcoes settings={settings} setSettings={setSettings} onResetTutorial={onResetTutorial} version={version} />}
+      </div>
+      <nav className="tabbar" aria-label="Navegação principal">
+        {TABS.map(([t, label]) => (
+          <button key={t} className={tab === t ? 'on' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => { setTab(t); sound.select(); }}>
+            {TabIcon[t]}<span>{label}</span>
+          </button>
+        ))}
+      </nav>
+    </section>
+  );
+}
+
+function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining }: { resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void }) {
+  return (
+    <>
+      <div className="hero-wrap">
+        <Hero height="100%" />
+        <div className="hero-title"><span className="k">Uma caça entre estrelas</span><h1>Farol Oculto</h1></div>
+      </div>
+      <div className="home-actions">
+        {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
+        {!tutorialDone && !resume && <button className="resume train" onClick={onTraining}><Lume size={40} /><span className="tx"><b>Primeira vez? Faz o treino</b><span>5 minutos, a Lume explica tudo enquanto jogas.</span></span><span className="go">Treinar</span></button>}
+        <button className="btn wide" onClick={onFriends} disabled={!online}>Jogar com amigos</button>
+        <button className="btn sec wide" onClick={onSolo}>Jogar a solo</button>
+        <button className="linkish center" onClick={onCode} disabled={!online}>Tenho um código de sala</button>
+        {!online && <p className="foot-note">Jogar com amigos funciona no endereço público do jogo.</p>}
+      </div>
+    </>
+  );
+}
+
+const LESSONS: { id: string; title: string; line: string; mode?: Mode; body: React.ReactNode }[] = [
+  { id: 'farol', title: 'Equipas: esconder e caçar', line: 'A Liga esconde o Farol; a Hegemonia caça-o.', mode: 'equipas', body: <>
+    <p>Cada ronda tem três fases.</p>
+    <div className="list">
+      <div className="it"><span className="k">Atribuir</span><span>Em segredo, pões líderes em missões. Os outros ficam de reserva.</span></div>
+      <div className="it"><span className="k">Comandar</span><span>À vez: revela uma missão, move naves com um líder de reserva, ou passa. Líderes de reserva também travam as missões do rival.</span></div>
+      <div className="it"><span className="k">Renovar</span><span>Chegam naves. A Hegemonia lança 2 sondas e recebe um sinal que só é verdadeiro 2 vezes em 3.</span></div>
+    </div>
+    <p className="note">A Liga ganha com 6 de Esperança ou se o Farol aguentar 6 rondas. A Hegemonia ganha se tomar o Farol.</p>
+  </> },
+  { id: 'rotas', title: 'Rotas de Contrato', line: 'Guerra de Fações e Cada um por si.', mode: 'guerra', body: <>
+    <p>Todas as frotas dão ordens ao mesmo tempo e em segredo: um destino a até 2 saltos e uma postura.</p>
+    <div className="list">
+      <div className="it"><span className="k">Comércio</span><span>Carrega contratos (as caixas com números) e entrega-os no destino. Cada entrega dá os pontos do contrato.</span></div>
+      <div className="it"><span className="k">Ataque</span><span>Luta com a frota inimiga mais forte no destino. Afundar um cargueiro deixa a carga à deriva.</span></div>
+      <div className="it"><span className="k">Tréguas</span><span>Na Guerra de Fações, duas fações podem não se atacar durante 2 rondas.</span></div>
+    </div>
+    <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={24} /><span><b>{t.name}</b> · {t.trait}</span></div>)}</div>
+  </> },
+  { id: 'dados', title: 'Dados e combate', line: 'Como se lê cada lançamento.', body: <>
+    <div className="list">
+      <div className="it"><span className="k">Missões</span><span>Lanças tantos dados quanto a Intriga do líder. Cada 4, 5 ou 6 é um sucesso. Se o rival se opuser, precisas de mais sucessos do que ele.</span></div>
+      <div className="it"><span className="k">Combate</span><span>Um dado por nave (até 6), mais o Comando do líder. Cada 5 ou 6 destrói uma nave inimiga. Até 3 rondas; se ninguém ceder, o atacante recua.</span></div>
+      <div className="it"><span className="k">Farol</span><span>Quando é atacado, a Liga junta 1 dado de escudo.</span></div>
+    </div>
+  </> },
+];
+
+function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTraining: () => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const L = LESSONS.find(l => l.id === open);
+  return (
+    <div className="page">
+      <h2 className="page-t">Academia</h2>
+      <button className="lesson main" onClick={onTraining}>
+        <Lume size={56} />
+        <span className="tx"><b>Partida de treino</b><span>Jogas como Liga contra um bot cadete. A Lume aponta o que fazer em cada fase.</span></span>
+        <span className={`badge ${tutorialDone ? 'done' : ''}`}>{tutorialDone ? 'Feito' : '5 min'}</span>
+      </button>
+      <p className="sec-t">Regras ilustradas</p>
+      {LESSONS.map(l => (
+        <button key={l.id} className="lesson" onClick={() => setOpen(l.id)}>
+          <span className="ic">{l.id === 'farol' ? <><TeamEmblem team="liga" size={22} /><TeamEmblem team="heg" size={22} /></> : l.id === 'rotas' ? <><TeamEmblem team="cor" size={22} /><TeamEmblem team="mer" size={22} /></> : <span className="die hit">6</span>}</span>
+          <span className="tx"><b>{l.title}</b><span>{l.line}</span></span>
+        </button>
+      ))}
+      <p className="sec-t">Modos</p>
+      <div className="list">{(Object.keys(MODES) as Mode[]).map(m => <div key={m} className="it"><span className="k">{MODES[m].name}</span><span>{MODES[m].win}</span></div>)}</div>
+      {L && <Sheet title={L.title} onClose={() => setOpen(null)} foot={<button className="btn wide" onClick={() => setOpen(null)}>Percebi</button>}>{L.body}</Sheet>}
+    </div>
+  );
+}
+
+function Elenco() {
+  const [sel, setSel] = useState<string | null>(null);
+  const S = LEADERS.find(l => l.id === sel);
+  return (
+    <div className="page">
+      <h2 className="page-t">Elenco</h2>
+      {(['liga', 'heg'] as const).map(f => (
+        <div key={f}>
+          <p className="sec-t fac-t"><TeamEmblem team={f} size={18} />{f === 'liga' ? 'Liga Livre' : 'Hegemonia Carmesim'}</p>
+          <div className="cast">{LEADERS.filter(l => l.faction === f).map(l => (
+            <button key={l.id} className="cast-card" onClick={() => setSel(l.id)}>
+              <PortraitArt id={l.id} size={86} />
+              <b>{l.name.split(' ')[0]}</b><span>{l.title}</span>
+              <span className="bars"><i style={{ width: `${l.comando * 33}%` }} /><i className="b" style={{ width: `${l.intriga * 33}%` }} /></span>
+            </button>))}</div>
+        </div>
+      ))}
+      <p className="sec-t">Conselheira</p>
+      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b><span>Coruja-cartógrafa de latão. Fala quando a informação muda uma decisão; toca nela para a recolher.</span></span></div>
+      <p className="sec-t">Fações das Rotas de Contrato</p>
+      <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span><b>{t.name}</b><br /><span className="lead-in">{t.trait}</span></span></div>)}</div>
+      {S && <Sheet title={S.name} onClose={() => setSel(null)}>
+        <div className="cast-detail"><PortraitArt id={S.id} size={150} />
+          <div className="kv"><span>Cargo</span><b>{S.title}</b><span>Comando</span><b>{S.comando} · dados em combate</b><span>Intriga</span><b>{S.intriga} · dados em missões</b><span>Adereço</span><b>{S.prop}</b></div></div>
+        <p className="lead-in">{S.attitude}</p>
+      </Sheet>}
+    </div>
+  );
+}
+
+function Opcoes({ settings, setSettings, onResetTutorial, version }: { settings: Settings; setSettings: (s: Settings) => void; onResetTutorial: () => void; version: string }) {
+  const [name, setName] = useState(savedName());
+  return (
+    <div className="page">
+      <h2 className="page-t">Opções</h2>
+      <div className="field"><div className="lbl">O teu nome nas salas</div><input className="inp" value={name} maxLength={24} onChange={e => { setName(e.target.value); rememberName(e.target.value); }} placeholder="Comandante" /></div>
+      <div className="field" style={{ display: 'grid', gap: 8 }}>
+        <div className="lbl">Jogo</div>
+        <Toggle label="Som" hint="Efeitos e ambiente da ponte" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
+        <Toggle label="Modo breve" hint="Combates sem animação" on={settings.brief} onChange={v => setSettings({ ...settings, brief: v })} />
+        <div className="seg" role="group" aria-label="Dificuldade dos bots"><button aria-pressed={settings.diff === 'cadete'} onClick={() => setSettings({ ...settings, diff: 'cadete' })}>Bots cadetes</button><button aria-pressed={settings.diff === 'veterano'} onClick={() => setSettings({ ...settings, diff: 'veterano' })}>Bots veteranos</button></div>
+      </div>
+      <button className="btn sec wide" onClick={onResetTutorial}>Repetir as dicas da Lume</button>
+      <p className="foot-note">Farol Oculto · versão {version}<br />Arte vetorial original · Lilita One e Nunito (SIL Open Font License)</p>
+    </div>
+  );
+}

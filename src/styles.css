@@ -248,3 +248,61 @@ button { font: inherit; color: inherit; }
 .invite .lnk { flex: 1; font-size: 13px; color: var(--ligaL); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .offline { position: absolute; top: 0; left: 0; right: 0; z-index: 30; background: #8f4719; color: #fff; text-align: center; font-size: 13px; padding: calc(4px + env(safe-area-inset-top)) 8px 4px; }
 .toast-err { position: absolute; left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 25; background: #3a1d22; border: 1px solid #9a4453; color: #ffd6d6; border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+
+/* ---------- v4: navegação, abertura ilustrada, academia, elenco, treinador ---------- */
+.scr.home { padding: 0; gap: 0; }
+.home-body { flex: 1; overflow-y: auto; display: flex; flex-direction: column; padding-bottom: 12px; }
+.tabbar { display: grid; grid-template-columns: repeat(4, 1fr); background: #0b1117; border-top: 1px solid var(--line); padding: 6px 6px calc(6px + env(safe-area-inset-bottom)); }
+.tabbar button { border: 0; background: none; color: var(--dim); display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 52px; font-size: 12px; font-weight: 800; cursor: pointer; border-radius: 12px; }
+.tabbar button svg { width: 24px; height: 24px; }
+.tabbar button.on { color: var(--tx); background: var(--s1); }
+.tabbar button.on svg { color: var(--liga); }
+.hero-wrap { position: relative; }
+.hero-wrap .hero { display: block; }
+.hero-title { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; }
+.hero-title .k { font: 15px 'Lilita One'; color: var(--ligaL); letter-spacing: .04em; }
+.hero-title h1 { font-size: 46px; line-height: 1; color: #fff; text-shadow: 0 3px 0 var(--ligaD), 0 0 24px rgba(0,0,0,.6); }
+.home-actions { display: grid; gap: 12px; padding: 16px max(16px, env(safe-area-inset-left)) 0; margin-top: auto; }
+.resume { display: flex; align-items: center; gap: 12px; border: 2px solid var(--line); background: var(--s1); border-radius: 16px; padding: 12px 14px; cursor: pointer; text-align: left; min-height: 64px; }
+.resume.train { border-color: var(--liga); background: linear-gradient(90deg, #2a1d14, var(--s1)); }
+.resume .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.resume .tx b { font: 17px 'Lilita One'; font-weight: 400; }
+.resume .tx span { font-size: 13px; color: var(--mut); }
+.resume .go { font: 15px 'Lilita One'; color: var(--liga); }
+.linkish.center { text-align: center; }
+.page { padding: calc(12px + env(safe-area-inset-top)) 16px 8px; display: flex; flex-direction: column; gap: 12px; }
+.page-t { font-size: 28px; }
+.lesson { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; border: 0; background: var(--s1); border-radius: 16px; padding: 12px; cursor: pointer; min-height: 64px; }
+.lesson.main { background: linear-gradient(90deg, #2a1d14, var(--s1)); border: 2px solid var(--liga); }
+.lesson.static { cursor: default; }
+.lesson .tx { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.lesson .tx b { font: 17px 'Lilita One'; font-weight: 400; }
+.lesson .tx span { font-size: 13px; color: var(--mut); line-height: 1.3; }
+.lesson .ic { display: flex; gap: 2px; width: 48px; justify-content: center; flex: none; }
+.badge { font-size: 12px; background: var(--liga); color: #fff; border-radius: 8px; padding: 3px 8px; flex: none; }
+.badge.done { background: var(--s3); color: var(--ciano); }
+.fac-t { display: flex; align-items: center; gap: 6px; }
+.cast { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.cast-card { display: flex; flex-direction: column; align-items: center; gap: 2px; background: var(--s1); border: 0; border-radius: 16px; padding: 10px 4px; cursor: pointer; }
+.cast-card b { font: 16px 'Lilita One'; font-weight: 400; margin-top: 4px; }
+.cast-card > span { font-size: 12px; color: var(--mut); }
+.cast-card .bars { display: grid; gap: 3px; width: 70%; margin-top: 6px; }
+.cast-card .bars i { display: block; height: 4px; border-radius: 2px; background: var(--liga); min-width: 4px; }
+.cast-card .bars i.b { background: var(--ciano); }
+.cast-detail { display: flex; gap: 14px; align-items: center; }
+/* treinador */
+.coach { position: absolute; left: 10px; right: 10px; z-index: 18; background: #f3f6f6; color: #1d262e; border-radius: 18px; padding: 12px 12px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.6), 0 0 0 3px var(--ciano); display: grid; grid-template-columns: 44px 1fr; gap: 10px; animation: rise .25s ease; }
+.coach b { font: 17px 'Lilita One'; font-weight: 400; display: block; }
+.coach p { font-size: 14px; line-height: 1.35; }
+.coach .row3 { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
+.coach .row3 span { font-size: 12px; color: #5d686d; }
+.coach .row3 button { border: 0; border-radius: 10px; min-height: 40px; padding: 0 14px; font: 15px 'Lilita One'; cursor: pointer; }
+.coach .ok { background: var(--liga); color: #fff; }
+.coach .skip { background: none; color: #5d686d; text-decoration: underline; font: 700 13px Nunito !important; }
+.coach-on { position: relative; z-index: 17; box-shadow: 0 0 0 3px var(--ciano), 0 0 22px rgba(145,230,221,.7) !important; border-radius: 16px; animation: coachpulse 1.4s ease-in-out infinite; }
+@keyframes coachpulse { 50% { box-shadow: 0 0 0 5px var(--ciano), 0 0 30px rgba(145,230,221,.9); } }
+
+.hero-wrap { flex: 1; min-height: 230px; display: flex; }
+.hero-wrap .hero { flex: 1; height: auto; min-height: 230px; }
+.home-actions { margin-top: 0; }
+.fac-t { margin-bottom: 0 !important; }

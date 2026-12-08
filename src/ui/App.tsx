@@ -9,9 +9,10 @@ import { Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle } from './kit';
 import { useNet, PubRoom, savedRoom, savedName, rememberName } from './net';
 import { sound } from './sound';
+import { Home, Tab } from './Home';
 
 type Screen = { k: 'menu' } | { k: 'mode'; friends: boolean } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
-interface Solo { match: Match; seat: number; settings: Settings }
+interface Solo { match: Match; seat: number; settings: Settings; coach?: boolean }
 const SK = 'farol-solo-v2';
 const loadSolo = (): Solo | null => { try { const s = localStorage.getItem(SK); return s ? JSON.parse(s) : null; } catch { return null; } };
 const saveSolo = (s: Solo | null) => { try { s ? localStorage.setItem(SK, JSON.stringify(s)) : localStorage.removeItem(SK); } catch { /* */ } };
@@ -24,6 +25,9 @@ export default function App() {
   const [solo, setSolo] = useState<Solo | null>(() => loadSolo());
   const [settings, setSettings] = useState<Settings>(() => loadSolo()?.settings ?? { diff: 'veterano', brief: false, sound: true });
   const net = useNet(hosted);
+  const [tab, setTab] = useState<Tab>('inicio');
+  const [tutorialDone, setTutorialDone] = useState(() => { try { return localStorage.getItem('farol-tutorial') === '1'; } catch { return false; } });
+  const finishTutorial = () => { setTutorialDone(true); try { localStorage.setItem('farol-tutorial', '1'); } catch { /* */ } };
   useEffect(() => { sound.setOn(settings.sound); }, [settings.sound]);
   useEffect(() => { if (net.room && screen.k === 'join') setScreen({ k: 'room' }); }, [net.room]);
   useEffect(() => { if (net.gone && (screen.k === 'room' || screen.k === 'join')) { setScreen({ k: 'join' }); } }, [net.gone]);
@@ -31,22 +35,28 @@ export default function App() {
   const go = (s: Screen) => { sound.unlock(); setScreen(s); if (s.k === 'menu' && hosted && location.pathname !== '/') history.replaceState(null, '', '/'); };
   useEffect(() => { if (screen.k === 'room' && net.room && hosted && location.pathname !== `/s/${net.room.code}`) history.replaceState(null, '', `/s/${net.room.code}`); }, [screen.k, net.room?.code]);
 
-  const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings) => {
+  const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings, coach = false) => {
     const L = MODES[mode].layouts.find(l => l.id === layout)!;
     const seats: Seat[] = L.teams.map((team, i) => ({ name: i === mySeat ? 'Tu' : `Bot ${i + 1}`, bot: i !== mySeat, team }));
-    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, s.diff), seat: mySeat, settings: s };
+    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff), seat: mySeat, settings: s, coach };
     setSolo(sv); saveSolo(sv); setSettings(s); go({ k: 'solo' });
   };
 
   let body: React.ReactNode;
-  if (screen.k === 'menu') body = <Menu solo={solo} room={net.room && savedRoom() ? net.room : null} online={hosted && net.online !== 'unavailable'}
-    onSolo={() => go({ k: 'mode', friends: false })} onFriends={() => go({ k: 'mode', friends: true })} onCode={() => go({ k: 'join' })}
-    onResumeSolo={() => go({ k: 'solo' })} onResumeRoom={() => go({ k: 'room' })} />;
+  const soloLive = solo && !winnerOf(solo.match) ? solo : null;
+  const resume = net.room && savedRoom() ? { label: `Sala ${net.room.code}`, detail: net.room.status === 'playing' ? `${MODES[net.room.mode].name} · partida a decorrer` : `${MODES[net.room.mode].name} · à espera de jogadores`, go: () => go({ k: 'room' }) }
+    : soloLive ? { label: soloLive.coach ? 'Partida de treino' : `${MODES[soloLive.match.mode].name} contra bots`, detail: `Ronda ${soloLive.match.mode === 'equipas' ? soloLive.match.farol!.round : soloLive.match.rotas!.round} de 6`, go: () => go({ k: 'solo' }) } : null;
+  if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
+    settings={settings} setSettings={s => { setSettings(s); if (solo) { const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); } }}
+    onFriends={() => go({ k: 'mode', friends: true })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })}
+    onTraining={() => { try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }}
+    onResetTutorial={() => { try { localStorage.removeItem('farol-coach'); localStorage.removeItem('farol-tutorial'); } catch { /* */ } setTutorialDone(false); }}
+    version={(import.meta as any).env?.VITE_APP_VERSION ?? 'web'} />;
   else if (screen.k === 'mode') body = <ModeScreen friends={screen.friends} settings={settings} onBack={() => go({ k: 'menu' })}
     onSolo={startSolo} onCreate={(mode, layout, diff, name) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name }); go({ k: 'room' }); }} />;
   else if (screen.k === 'join') body = <JoinScreen code={screen.code} err={net.gone ? 'Essa sala já não existe. Pede um convite novo.' : net.err} online={net.online} onBack={() => go({ k: 'menu' })}
     onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); }} />;
-  else if (screen.k === 'solo' && solo) body = <SoloGame key={solo.match.seed} solo={solo} settings={settings}
+  else if (screen.k === 'solo' && solo) body = <SoloGame key={solo.match.seed} solo={solo} settings={settings} onCoachDone={finishTutorial}
     setSettings={s => { setSettings(s); const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); }}
     onChange={m => { const n = { ...solo, match: m }; setSolo(n); saveSolo(winnerOf(m) ? null : n); }}
     onExit={() => go({ k: 'menu' })} onRematch={() => go({ k: 'mode', friends: false })} />;
@@ -60,32 +70,6 @@ export default function App() {
 
 function Waiting({ text, onBack }: { text: string; onBack: () => void }) {
   return <section className="scr"><div className="end-top"><Lume size={90} className="lume-hero" /><p className="sub">{text}</p></div><button className="btn sec wide" onClick={onBack}>Voltar ao início</button></section>;
-}
-
-// ================= Abertura: ponte de comando =================
-function Menu({ solo, room, online, onSolo, onFriends, onCode, onResumeSolo, onResumeRoom }: { solo: Solo | null; room: PubRoom | null; online: boolean; onSolo: () => void; onFriends: () => void; onCode: () => void; onResumeSolo: () => void; onResumeRoom: () => void }) {
-  const [how, setHow] = useState(false);
-  const soloLive = solo && !winnerOf(solo.match) ? solo : null;
-  return (
-    <section className="scr">
-      <div className="menu-top">
-        <Lume size={104} className="lume-hero" />
-        <div className="logo"><span className="k">Uma caça entre estrelas</span><h1>Farol Oculto</h1></div>
-        <p className="pitch">Esconde, caça, entrega e trai. Três modos para jogar sozinho ou com amigos.</p>
-      </div>
-      <div className="menu-actions">
-        {room && <button className="btn wide" onClick={onResumeRoom}>Voltar à sala {room.code}{room.status === 'playing' ? ' · a jogar' : ''}</button>}
-        {!room && soloLive && <button className="btn wide" onClick={onResumeSolo}>Retomar · {MODES[soloLive.match.mode].name} · ronda {soloLive.match.mode === 'equipas' ? soloLive.match.farol!.round : soloLive.match.rotas!.round}</button>}
-        <button className={`btn wide ${room || soloLive ? 'sec' : ''}`} onClick={onFriends} disabled={!online}>Jogar com amigos</button>
-        <button className="btn sec wide" onClick={onSolo}>Jogar a solo</button>
-        <div className="row2"><button className="linkish" onClick={onCode} disabled={!online}>Tenho um código</button><button className="linkish" onClick={() => setHow(true)}>Como jogar</button></div>
-        {!online && <p className="foot-note">Jogar com amigos funciona no endereço público do jogo.</p>}
-      </div>
-      {how && <Sheet title="Como jogar" onClose={() => setHow(false)} foot={<button className="btn wide" onClick={() => setHow(false)}>Percebi</button>}>
-        <div className="list">{(Object.keys(MODES) as Mode[]).map(m => <div key={m} className="it"><span className="k">{MODES[m].name}</span><span>{MODES[m].line} {MODES[m].win}</span></div>)}</div>
-      </Sheet>}
-    </section>
-  );
 }
 
 // ================= Escolha de modo =================
@@ -214,7 +198,7 @@ function SetupSheet({ room, onClose, send }: { room: PubRoom; onClose: () => voi
 }
 
 // ================= Partidas =================
-function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch }: { solo: Solo; settings: Settings; setSettings: (s: Settings) => void; onChange: (m: Match) => void; onExit: () => void; onRematch: () => void }) {
+function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch, onCoachDone }: { solo: Solo; settings: Settings; setSettings: (s: Settings) => void; onChange: (m: Match) => void; onExit: () => void; onRematch: () => void; onCoachDone: () => void }) {
   const [m, setM] = useState(solo.match); const [paused, setPaused] = useState(false); const [err, setErr] = useState<string | null>(null);
   const sv = useMemo(() => viewMatch(m, solo.seat), [m]);
   const act = (a: MatchAction) => { try { const n = applyMatch(m, solo.seat, { ...a, id: `${a.type}-${Math.random().toString(36).slice(2, 9)}` } as MatchAction); setM(n); onChange(n); setErr(null); } catch (e) { setErr((e as Error).message); } };
@@ -223,7 +207,7 @@ function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch }: 
     const t = setTimeout(() => { const n = applyMatch(m, st.seat, st.action); setM(n); onChange(n); }, settings.brief ? 200 : 650);
     return () => clearTimeout(t);
   }, [m, paused]);
-  return <GameFrame sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} />;
+  return <GameFrame sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} />;
 }
 
 function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: PubRoom; sv: ReturnType<typeof viewMatch>; net: ReturnType<typeof useNet>; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
@@ -243,12 +227,12 @@ function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: Pu
   </>;
 }
 
-function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err }: { sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null }) {
+function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone }: { sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
   const [pause, setPause] = useState(false);
   useEffect(() => { document.body.className = sv.team === 'heg' ? 'f-heg' : 'f-liga'; }, [sv.team]);
   return <>
     {sv.mode === 'equipas'
-      ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} />
+      ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} />
       : <RotasGame sv={sv} act={act} onPause={() => { setPause(true); onBlock?.(true); }} onRematch={onRematch} onExit={onExit} />}
     {err && <div className="toast-err" role="alert">{err}</div>}
     {pause && <Sheet title="Pausa" onClose={() => { setPause(false); onBlock?.(false); }} foot={<><button className="btn sec" onClick={onExit}>Sair</button><button className="btn" onClick={() => { setPause(false); onBlock?.(false); }}>Continuar</button></>} two>

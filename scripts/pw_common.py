@@ -1,8 +1,11 @@
 # Passo genérico de jogo para Playwright: faz uma ação possível no ecrã atual e devolve True se fez algo.
 def click(pg, name, scope=None):
     loc = (scope or pg).get_by_role('button', name=name)
-    if loc.count() and loc.first.is_enabled() and loc.first.is_visible():
-        loc.first.click(); pg.wait_for_timeout(200); return True
+    try:
+        if loc.count() and loc.first.is_enabled() and loc.first.is_visible():
+            loc.first.click(timeout=2500); pg.wait_for_timeout(200); return True
+    except Exception:
+        return False
     return False
 
 def marked(pg):

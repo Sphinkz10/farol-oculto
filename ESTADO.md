@@ -110,3 +110,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 **Falta para fechar o marco 3:** uma mesa com pessoas reais. **Marco 4:** telemóveis físicos, redes distintas, 3–5 estreantes observados.
 
 **Decisão pendente do Rui:** gerar retratos raster com Figma AI tem custo em créditos.
+
+## Versão 4 · jogo premium (8 dez 2026)
+- Direção de arte em `docs/direcao-arte.md`: miniaturas pintadas sob a luz do Farol. Seis retratos novos, emblemas das quatro fações e ilustração da abertura, tudo em SVG original (`src/ui/portraits.tsx`, `src/ui/hero.tsx`). Sem créditos Figma.
+- Barra de navegação: Início, Academia, Elenco, Opções.
+- Tutorial: partida de treino guiada (Liga contra bot cadete) com 5 dicas da Lume que destacam a zona certa do ecrã e pausam o bot; lições ilustradas de Equipas, Rotas de Contrato e dados.
+- Prova: `npm test` 20/20; treino jogado até ao fim com as 5 dicas (Playwright 390×844); duelo online repetido sem erros; capturas em `evidencia/v4-*`.

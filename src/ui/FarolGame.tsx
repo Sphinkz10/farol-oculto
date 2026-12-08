@@ -22,8 +22,10 @@ type Overlay =
   | { k: 'combat'; ev: GameEvent } | { k: 'refresh'; evs: GameEvent[]; round: number } | { k: 'log' } | { k: 'pause' }
   | { k: 'system'; id: string } | { k: 'leader'; id: string } | null;
 
-export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room }: { sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode }) {
+export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone }: { sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
   const me = sv.team as Faction; const bot = other(me); const view = sv.v; const mine = new Set(sv.myLeaders);
+  const [seenTips, setSeenTips] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('farol-coach') ?? '[]'); } catch { return []; } });
+  const markTip = (ids: string[]) => { const n = [...new Set([...seenTips, ...ids])]; setSeenTips(n); try { localStorage.setItem('farol-coach', JSON.stringify(n)); } catch { /* */ } };
   const [sel, setSel] = useState<string | null>(null);
   const [ov, setOv] = useState<Overlay>(null);
   const [fresh, setFresh] = useState(0);
@@ -51,7 +53,13 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   useEffect(() => { if (settings.sound) sound.ambientOn(); return () => sound.ambientOff(); }, [settings.sound]);
 
   const blocking = !!ov && (ov.k === 'combat' || ov.k === 'refresh' || ov.k === 'pause');
-  useEffect(() => { onBlock?.(blocking); }, [blocking]);
+  const tipRef = useRef<{ id: string; target: string } | null>(null);
+  useEffect(() => {
+    onBlock?.(blocking || !!tipRef.current);
+    document.querySelectorAll('.coach-on').forEach(el => el.classList.remove('coach-on'));
+    if (tipRef.current) document.querySelector(`[data-coach="${tipRef.current.target}"]`)?.classList.add('coach-on');
+  });
+  useEffect(() => { if (coach && view.winner) onCoachDone?.(); }, [view.winner]);
   useEffect(() => { if (view.phase === 'oppose' && view.pending && view.pending.faction !== me && opposers(view, me).some(l => mine.has(l.id)) && !ov) setOv({ k: 'oppose' }); }, [view.phase, view.pending, ov]);
 
   if (view.winner) return <End view={view} me={me} onRematch={onRematch} onExit={onExit} />;
@@ -100,13 +108,25 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
     if (!selS) { title = view.passed[me] ? 'Passaste' : `Vez ${bot === 'liga' ? 'da Liga' : 'da Hegemonia'}`; body = view.passed[me] ? <>{Fname(bot)} continua até passar também.</> : <>{Fname(bot)} está a decidir.</>; }
     primary = <div className="waiting"><span className="spin" />{Fname(bot)} a jogar</div>;
   }
+  const farolAt = me === 'liga' ? view.farol : null;
+  const threatD = farolAt ? Math.min(99, ...SYSTEMS.filter(x => view.ships[x.id].heg > 0).map(x => DIST[farolAt][x.id])) : 99;
+  const TIPS: { id: string; when: boolean; target: string; title: string; text: string }[] = me === 'liga' ? [
+    { id: 'assign', when: view.phase === 'assign' && !view.sealed[me], target: 'actions', title: 'Ordens secretas', text: 'Cada ronda começa assim: escolhes em segredo que líderes vão em missão. Toca em «Atribuir líderes» e põe a Mira na Propaganda: ela tem Intriga 3.' },
+    { id: 'command', when: myTurn, target: 'map', title: 'A tua vez de comandar', text: 'Revela a tua missão para a tentar. Os sistemas com anel ciano são onde podes levar naves com um líder de reserva. Quando não quiseres fazer mais nada, toca em «Passar».' },
+    { id: 'hope', when: view.hope >= 1, target: 'score', title: 'A Esperança subiu', text: 'A barra laranja é a Esperança da Liga. Chega a 6 e ganhas. Também ganhas se o Farol continuar escondido no fim da ronda 6.' },
+    { id: 'ticker', when: view.round >= 2 && view.phase === 'assign', target: 'ticker', title: 'O que o rival fez', text: 'Cada jogada aparece nesta faixa. Toca nela para ler o registo completo da partida.' },
+    { id: 'threat', when: threatD <= 2, target: 'console', title: 'A Hegemonia aproxima-se', text: `Há naves inimigas a ${threatD} salto${threatD > 1 ? 's' : ''} do Farol. Leva naves para o Farol ou deixa a Ilda de reserva: o Comando dela dá dados extra em combate.` },
+  ] : [];
+  const tip = coach && !ov ? TIPS.find(t => t.when && !seenTips.includes(t.id)) : undefined;
+  const tipIdx = tip ? TIPS.indexOf(tip) + 1 : 0;
+  tipRef.current = tip ? { id: tip.id, target: tip.target } : null;
   const myQueue = view.queue.filter(q => q.faction === me).reduce((a, q) => a + q.count, 0);
 
   return (
     <section className="scr">
-      <Scoreboard view={view} me={me} onMenu={() => setOv({ k: 'pause' })} onLog={() => setOv({ k: 'log' })} />
+      <div data-coach="score" style={{ borderRadius: 14 }}><Scoreboard view={view} me={me} onMenu={() => setOv({ k: 'pause' })} onLog={() => setOv({ k: 'log' })} /></div>
 
-      <div className="board">
+      <div className="board" data-coach="map">
         <GalaxyMap view={view} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }}
           marks={actTargets} sources={sources} eliminated={elim} heat={heat} signalRegion={lastSignal} />
         <div className="map-tools">
@@ -116,11 +136,11 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         </div>
       </div>
 
-      <button className={`ticker ${fresh ? 'fresh' : ''}`} key={fresh} onClick={() => setOv({ k: 'log' })} aria-label="Abrir registo">
+      <button data-coach="ticker" className={`ticker ${fresh ? 'fresh' : ''}`} key={fresh} onClick={() => setOv({ k: 'log' })} aria-label="Abrir registo">
         <span className={`dot ${lastEv?.faction ?? ''}`} /><span className="t">{lastEv?.text ?? 'A partida começou.'}</span><span className="all">Registo</span>
       </button>
 
-      <div className="console">
+      <div className="console" data-coach="console">
         <div className="c-head"><h3>{title}</h3><div className="meta">{meta ?? (myQueue ? <span className="chip">Fila +{myQueue}</span> : null)}{selS && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOv({ k: 'system', id: selS.id })}>Ficha</button>}</div></div>
         <p className="c-body">{body}</p>
         {err && <p className="c-body" role="alert" style={{ color: '#ffb4a0' }}>{err}</p>}
@@ -137,7 +157,12 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         </div>
       </div>
 
-      <div className={`actions ${secondary ? '' : 'one'}`}>{secondary}{primary}</div>
+      <div data-coach="actions" className={`actions ${secondary ? '' : 'one'}`}>{secondary}{primary}</div>
+
+      {tip && <div className="coach" role="dialog" aria-label={tip.title} style={{ top: tip.target === 'score' || tip.target === 'map' ? 'auto' : 90, bottom: tip.target === 'score' || tip.target === 'map' ? 200 : 'auto' }}>
+        <Lume size={44} /><div><b>{tip.title}</b><p>{tip.text}</p></div>
+        <div className="row3"><button className="skip" onClick={() => { markTip(TIPS.map(t => t.id)); onCoachDone?.(); }}>Saltar dicas</button><span>Dica {tipIdx} de {TIPS.length}</span><button className="ok" onClick={() => markTip([tip.id])}>Percebi</button></div>
+      </div>}
 
       {ov?.k === 'assign' && <AssignSheet me={me} mine={mine} onClose={() => setOv(null)} onSeal={o => { act({ type: 'assign', faction: me, orders: o }); sound.seal(); setOv(null); }} />}
       {ov?.k === 'reveal' && <RevealSheet view={view} opts={myReveal} me={me} onClose={() => setOv(null)} onPick={(m, t) => { act({ type: 'reveal', faction: me, mission: m, target: t }); setOv(null); setSel(null); }} />}
