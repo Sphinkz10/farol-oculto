@@ -1,0 +1,94 @@
+// Dados puros da missão «Primeira travessia». Ver docs/regras.md.
+export type Faction = 'liga' | 'heg';
+export type RegionId = 'interior' | 'media' | 'orla';
+
+export interface SystemDef {
+  id: string; name: string; region: RegionId; x: number; y: number;
+  pop: number; loyal: Faction | null; hue: number; ring?: boolean; bands?: number; lore: string;
+}
+export interface LeaderDef {
+  id: string; faction: Faction; name: string; title: string; comando: number; intriga: number;
+  prop: string; attitude: string;
+}
+export type MissionKind = 'attempt' | 'resolve';
+export type TargetRule = 'none' | 'noHeg' | 'hasHeg' | 'any';
+export interface MissionDef {
+  id: string; faction: Faction; name: string; kind: MissionKind; target: TargetRule; text: string;
+}
+
+export const RULES = {
+  maxRounds: 6,
+  hopeToWin: 6,
+  signalTruth: 2 / 3,
+  missionHit: 4,
+  combatHit: 5,
+  maxCombatRounds: 3,
+  maxShipDice: 6,
+  farolShield: 1,
+  buildMin: 1,
+  buildMax: 3,
+  probesPerRound: 2,
+  sabotageHope: 0,
+  endWinner: 'liga' as 'liga' | 'heg',
+  hegBuildBonus: 2,
+  moveRange: 2,
+  farolStart: 1,
+  combatHope: 1,
+};
+
+export const REGIONS: Record<RegionId, string> = {
+  interior: 'Anel Interior', media: 'Faixa Média', orla: 'Orla',
+};
+
+export const SYSTEMS: SystemDef[] = [
+  { id: 'coroa', name: 'Coroa Velha', region: 'interior', x: 180, y: 70, pop: 2, loyal: 'heg', hue: 350, ring: true, bands: 3, lore: 'Capital de cúpulas douradas, onde a Hegemonia assina os decretos.' },
+  { id: 'ferrum', name: 'Ferrum', region: 'interior', x: 82, y: 118, pop: 2, loyal: 'heg', hue: 20, bands: 4, lore: 'Forjas orbitais que nunca apagam.' },
+  { id: 'iris', name: 'Bastião Íris', region: 'interior', x: 278, y: 118, pop: 1, loyal: 'heg', hue: 280, bands: 2, lore: 'Fortaleza-lua que guarda a rota do leste.' },
+  { id: 'nadir', name: 'Nadir', region: 'interior', x: 180, y: 172, pop: 1, loyal: null, hue: 200, bands: 2, lore: 'Estação de quarentena, neutral por tradição.' },
+  { id: 'vau', name: 'Vau de Sal', region: 'media', x: 52, y: 236, pop: 1, loyal: null, hue: 40, bands: 1, lore: 'Planícies brancas de salinas e mineiros desconfiados.' },
+  { id: 'cinza', name: 'Cinza Alta', region: 'media', x: 136, y: 262, pop: 1, loyal: null, hue: 15, bands: 3, lore: 'Vulcões que escurecem o céu durante meses.' },
+  { id: 'mares', name: 'Marés de Orvalho', region: 'media', x: 236, y: 248, pop: 2, loyal: null, hue: 175, ring: true, bands: 2, lore: 'Oceano inteiro com cidades flutuantes.' },
+  { id: 'pedra', name: 'Pedra Lume', region: 'media', x: 318, y: 214, pop: 0, loyal: null, hue: 55, bands: 1, lore: 'Asteroide de cristal, só faroleiros lá vivem.' },
+  { id: 'talio', name: 'Estuário Tálio', region: 'media', x: 186, y: 334, pop: 1, loyal: null, hue: 130, bands: 3, lore: 'Deltas verdes onde se cruzam três rotas.' },
+  { id: 'fim', name: 'Fim-de-Linha', region: 'orla', x: 50, y: 392, pop: 1, loyal: 'liga', hue: 28, bands: 2, lore: 'Último porto antes do vazio; aqui nasceu a Liga.' },
+  { id: 'rocha', name: 'Rocha Calma', region: 'orla', x: 118, y: 466, pop: 0, loyal: null, hue: 220, bands: 1, lore: 'Rochedo sem vento, cheio de grutas.' },
+  { id: 'ambar', name: 'Âmbar Frio', region: 'orla', x: 222, y: 446, pop: 1, loyal: 'liga', hue: 35, ring: true, bands: 2, lore: 'Gelo cor de mel e quintas de estufa.' },
+  { id: 'vigilia', name: 'Vigília', region: 'orla', x: 306, y: 360, pop: 0, loyal: null, hue: 250, bands: 2, lore: 'Antiga estação de escuta, meio abandonada.' },
+  { id: 'neve', name: 'Poço de Neve', region: 'orla', x: 306, y: 480, pop: 1, loyal: null, hue: 190, bands: 1, lore: 'Mundo gelado com poços termais profundos.' },
+];
+
+export const ROUTES: [string, string][] = [
+  ['coroa', 'ferrum'], ['coroa', 'iris'], ['coroa', 'nadir'], ['ferrum', 'nadir'], ['iris', 'nadir'],
+  ['ferrum', 'vau'], ['ferrum', 'cinza'], ['nadir', 'cinza'], ['nadir', 'mares'], ['iris', 'mares'], ['iris', 'pedra'],
+  ['vau', 'cinza'], ['cinza', 'talio'], ['mares', 'talio'], ['mares', 'pedra'], ['pedra', 'vigilia'],
+  ['vau', 'fim'], ['cinza', 'fim'], ['talio', 'rocha'], ['talio', 'ambar'], ['vigilia', 'ambar'], ['vigilia', 'neve'],
+  ['ambar', 'neve'], ['fim', 'rocha'], ['rocha', 'ambar'],
+];
+
+export const LEADERS: LeaderDef[] = [
+  { id: 'ilda', faction: 'liga', name: 'Ilda Varga', title: 'Capitã', comando: 2, intriga: 1, prop: 'lenço de piloto', attitude: 'Atira-se primeiro e pede desculpa depois.' },
+  { id: 'bento', faction: 'liga', name: 'Bento Arrais', title: 'Contrabandista', comando: 1, intriga: 2, prop: 'chapéu de aba larga', attitude: 'Conhece todos os portos e todos os subornos.' },
+  { id: 'mira', faction: 'liga', name: 'Mira Solano', title: 'Cartógrafa', comando: 0, intriga: 3, prop: 'óculos de latão', attitude: 'Lê rotas como quem lê pessoas.' },
+  { id: 'oren', faction: 'heg', name: 'Oren Castelar', title: 'Prefeito', comando: 1, intriga: 3, prop: 'monóculo de aço', attitude: 'Paciente como uma armadilha.' },
+  { id: 'vexa', faction: 'heg', name: 'Vexa Draum', title: 'Almirante', comando: 3, intriga: 0, prop: 'gola alta de placas', attitude: 'Prefere uma frota a um argumento.' },
+  { id: 'ines', faction: 'heg', name: 'Inês Hale', title: 'Comissária', comando: 2, intriga: 1, prop: 'capa de dragonas', attitude: 'Cumpre ordens e conta quem não cumpre.' },
+];
+
+export const MISSIONS: MissionDef[] = [
+  { id: 'propaganda', faction: 'liga', name: 'Propaganda', kind: 'attempt', target: 'noHeg', text: '+1 Esperança e o sistema fica leal à Liga.' },
+  { id: 'sabotagem', faction: 'liga', name: 'Sabotagem', kind: 'attempt', target: 'hasHeg', text: 'Destrói 1 nave da Hegemonia.' },
+  { id: 'despiste', faction: 'liga', name: 'Despiste', kind: 'attempt', target: 'none', text: 'O sinal da Hegemonia nesta ronda aponta para a região errada.' },
+  { id: 'angariar', faction: 'liga', name: 'Angariar', kind: 'resolve', target: 'none', text: '+1 nave na fila, pronta na próxima ronda.' },
+  { id: 'varrimento', faction: 'heg', name: 'Varrimento', kind: 'attempt', target: 'any', text: 'Revela se o Farol está no alvo ou num vizinho.' },
+  { id: 'interrogatorio', faction: 'heg', name: 'Interrogatório', kind: 'attempt', target: 'none', text: 'Tira mais 1 carta de sonda.' },
+  { id: 'repressao', faction: 'heg', name: 'Repressão', kind: 'attempt', target: 'hasHeg', text: 'O sistema fica leal à Hegemonia e a Esperança desce 1.' },
+  { id: 'mobilizar', faction: 'heg', name: 'Mobilizar', kind: 'resolve', target: 'none', text: '+2 naves na fila, prontas na próxima ronda.' },
+];
+
+export const START_SHIPS: Record<string, Partial<Record<Faction, number>>> = {
+  coroa: { heg: 3 }, ferrum: { heg: 2 }, iris: { heg: 2 }, fim: { liga: 1 }, ambar: { liga: 1 },
+};
+export const HEG_CAPITAL = 'coroa';
+
+export const FACTION_NAME: Record<Faction, string> = { liga: 'Liga Livre', heg: 'Hegemonia Carmesim' };
+export const other = (f: Faction): Faction => (f === 'liga' ? 'heg' : 'liga');
