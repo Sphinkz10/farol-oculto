@@ -1,6 +1,6 @@
 # ESTADO — Farol Oculto
 
-**Marco atual:** 1 · Primeira travessia — **concluído** (8 dez 2026). Próximo: 2 · Primeiro duelo online.
+**Marco atual:** 2 · Primeiro duelo online — **passa localmente** (8 dez 2026, 13:00). Bloqueio: falta o repositório GitHub `Sphinkz10/farol-oculto` para o Railway publicar.
 
 ## Prova do marco 1
 
@@ -61,3 +61,20 @@ python3 ../journey.py 390x844 liga   # jornada completa com capturas
 - Paleta reduzida: planetas dessaturados, rotas contínuas, ciano só para seleção e sistemas jogáveis, laranja e vinho só para as fações.
 - Folhas de meia altura iguais em todo o jogo: título ao centro, fechar à direita, ação no rodapé.
 - Prova: `python3 scripts/jornada.py` em 390×844, 360×640, 440×956 e desktop, Liga e Hegemonia, sem erros; `evidencia/antes-depois.png`.
+
+## Marco 2 e três modos (8 dez 2026)
+
+| Prova | Comando | Resultado |
+|---|---|---|
+| Motor dos três modos | `npm test` | 20/20: Equipas 1×1, 2×2, 3×3; Guerra 3 fações, 3 duplas, 4 duplas; Cada um por si 3, 6, 8 frotas; colegas só usam os seus líderes; ordens alheias não aparecem na vista |
+| Duelo online, dois browsers independentes | `cd scripts && python3 duelo.py http://localhost:8080 "Equipas" "2 contra 2"` | sala criada, código inválido avisado, convite por link com nome preservado, queda de rede recuperada, recarregar volta ao mesmo lugar, partida até ao fim, desforra com o mesmo grupo |
+| Guerra de Fações online | `duelo.py … "Guerra de Fações" "4 duplas"` | igual, sem erros |
+| Cada um por si online | `duelo.py … "Cada um por si" "6 frotas"` | igual, sem erros |
+
+Teste emulado (Chromium, 390×844 e 360×640), servidor local com persistência em ficheiro. Ainda não testado em equipamento físico nem entre redes.
+
+**Servidor:** Node `http` + `ws` em vez de Colyseus. Motivo: o motor já é autoritário, idempotente e tem vista por lugar; o esquema de estado do Colyseus duplicaria isso. Revisitar se for preciso matchmaking público.
+
+**Railway:** projeto `farol-oculto` (4c6a567a-bb74-4909-a860-2325193aa962) criado com PostgreSQL (SUCCESS). Falta o serviço do jogo, que precisa do repositório.
+
+**Retoma:** `npm install && npm test && npm run build && PORT=8080 npm start`, depois `cd scripts && python3 duelo.py`.
