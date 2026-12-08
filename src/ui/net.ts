@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SeatView } from '../engine/modes';
 
 export interface PubSeat { name: string | null; bot: boolean; team: string; taken: boolean; ready: boolean; online: boolean }
-export interface PubRoom { code: string; mode: 'equipas' | 'guerra' | 'livre'; layout: string; exp?: boolean; diff: 'cadete' | 'veterano'; status: 'lobby' | 'playing'; version: string; app: string; games: number; host: number; you: number; seats: PubSeat[] }
+export interface PubRoom { code: string; mode: 'equipas' | 'guerra' | 'livre'; layout: string; exp?: boolean; map?: 'aleatorio' | 'nebulosa' | 'classico'; diff: 'cadete' | 'veterano'; status: 'lobby' | 'playing'; version: string; app: string; games: number; host: number; you: number; seats: PubSeat[] }
 const TK = 'farol-token', RK = 'farol-room', NK = 'farol-name';
 const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 const set = (k: string, v: string | null) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* */ } };

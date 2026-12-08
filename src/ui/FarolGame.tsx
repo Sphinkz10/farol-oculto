@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { RULES, SYSTEMS, REGIONS, Faction, other } from '../data/regras';
-import { View, GameEvent, Action, SYS, LEAD, MIS, FAROL_OPTIONS, DIST, leadersOf, poolOf, missionsOf, reserve, missionTargets, moveSources, activationTargets, opposers } from '../engine/game';
+import { RULES, REGIONS, Faction, other } from '../data/regras';
+import { M, setMap } from './mapctx';
+import { View, GameEvent, Action, LEAD, MIS, leadersOf, poolOf, missionsOf, reserve, missionTargets, moveSources, activationTargets, opposers } from '../engine/game';
 import { belief } from '../engine/bot';
 import { SeatView } from '../engine/modes';
 import { GalaxyMap } from './Map';
@@ -11,7 +12,7 @@ import { sound } from './sound';
 export interface Settings { diff: 'cadete' | 'veterano'; brief: boolean; sound: boolean }
 const Fname = (f: Faction) => (f === 'liga' ? 'A Liga' : 'A Hegemonia');
 const short = (f: Faction) => (f === 'liga' ? 'Liga' : 'Hegemonia');
-const PROBES = FAROL_OPTIONS.length - 1;
+const PROBES = 10; // 11 esconderijos em todos os mapas, menos o escolhido
 export function revealableV(v: View, mine: Set<string>): string[] {
   return Object.keys(v.myOrders).filter(mid => mine.has(v.myOrders[mid]) && !v.revealed.includes(mid) && (MIS[mid].target === 'none' || missionTargets(v, MIS[mid]).length > 0));
 }
@@ -24,6 +25,7 @@ type Overlay =
 
 export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone }: { sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
   const me = sv.team as Faction; const bot = other(me); const view = sv.v; const mine = new Set(sv.myLeaders);
+  setMap(view);
   const [seenTips, setSeenTips] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('farol-coach') ?? '[]'); } catch { return []; } });
   const markTip = (ids: string[]) => { const n = [...new Set([...seenTips, ...ids])]; setSeenTips(n); try { localStorage.setItem('farol-coach', JSON.stringify(n)); } catch { /* */ } };
   const [sel, setSel] = useState<string | null>(null);
@@ -83,11 +85,11 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   // ---- consola: o que está a acontecer e o que podes fazer ----
   let title = ''; let body: React.ReactNode = null; let meta: React.ReactNode = null;
   let primary: React.ReactNode = null; let secondary: React.ReactNode = null;
-  const selS = sel ? SYS[sel] : null;
+  const selS = sel ? M().sys[sel] : null;
   if (selS) {
     title = selS.name;
     meta = <><span className="chip">{REGIONS[selS.region]}</span>{view.ships[selS.id].liga > 0 && <span className="chip liga">{view.ships[selS.id].liga}</span>}{view.ships[selS.id].heg > 0 && <span className="chip heg">{view.ships[selS.id].heg}</span>}</>;
-    body = actTargets.has(selS.id) ? <>Podes trazer naves para aqui de <b>{moveSources(view, me, selS.id).map(x => SYS[x].name).join(', ')}</b>.</> : <>{selS.lore}</>;
+    body = actTargets.has(selS.id) ? <>Podes trazer naves para aqui de <b>{moveSources(view, me, selS.id).map(x => M().sys[x].name).join(', ')}</b>.</> : <>{selS.lore}</>;
   }
   if (view.phase === 'assign' && !view.sealed[me] && sv.submitted) {
     if (!selS) { title = 'Ordens enviadas'; body = <>À espera {sv.waitingMates.length === 1 ? 'de ' + sv.seats[sv.waitingMates[0]].name : 'dos colegas'}.</>; }
@@ -112,7 +114,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
     primary = <div className="waiting"><span className="spin" />{Fname(bot)} a jogar</div>;
   }
   const farolAt = me === 'liga' ? view.farol : null;
-  const threatD = farolAt ? Math.min(99, ...SYSTEMS.filter(x => view.ships[x.id].heg > 0).map(x => DIST[farolAt][x.id])) : 99;
+  const threatD = farolAt ? Math.min(99, ...M().systems.filter(x => view.ships[x.id].heg > 0).map(x => M().dist[farolAt][x.id])) : 99;
   const TIPS: { id: string; when: boolean; target: string; title: string; text: string }[] = me === 'liga' ? [
     { id: 'assign', when: view.phase === 'assign' && !view.sealed[me], target: 'actions', title: 'Ordens secretas', text: 'Cada ronda começa assim: escolhes em segredo que líderes vão em missão. Toca em «Atribuir líderes» e põe a Mira na Propaganda: ela tem Intriga 3.' },
     { id: 'command', when: myTurn, target: 'map', title: 'A tua vez de comandar', text: 'Revela a tua missão para a tentar. Os sistemas com anel ciano são onde podes levar naves com um líder de reserva. Quando não quiseres fazer mais nada, toca em «Passar».' },
@@ -151,7 +153,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
             const mission = Object.entries(view.myOrders).find(([, lid]) => lid === l.id)?.[0];
             const at = view.leaderAt[l.id];
             const owner = !mine.has(l.id) ? sv.seats[Object.keys(sv.seats).map(Number).find(i => sv.seats[i].team === me && i !== sv.seat) ?? 0]?.name : null;
-            const st = owner && !mission ? owner : mission ? MIS[mission].name : at ? SYS[at].name : view.used[l.id] ? 'Usado' : 'Reserva';
+            const st = owner && !mission ? owner : mission ? MIS[mission].name : at ? M().sys[at].name : view.used[l.id] ? 'Usado' : 'Reserva';
             const cls = (!mine.has(l.id) ? 'off ' : '') + (!view.used[l.id] ? 'res' : mission || at ? '' : 'off');
             return <button key={l.id} className={`lead ${cls}`} onClick={() => setOv({ k: 'leader', id: l.id })} aria-label={`${l.name}: ${st}`}><Portrait id={l.id} size={32} /><span className="tx"><b>{l.name.split(' ')[0]}</b><span>{st}</span></span></button>;
           })}
@@ -224,14 +226,14 @@ function playFor(e: GameEvent, me: Faction) {
 function advice(v: View, me: Faction, heat?: Record<string, number>): string {
   const view = v;
   if (me === 'heg') {
-    if (v.farolRevealed && v.farol) return `O Farol está em ${SYS[v.farol].name}. Junta naves e entra.`;
+    if (v.farolRevealed && v.farol) return `O Farol está em ${M().sys[v.farol].name}. Junta naves e entra.`;
     const top = Object.entries(heat ?? {}).sort((a, b) => b[1] - a[1]);
     const live = top.filter(([, p]) => p > 0.01).length;
     if (v.phase === 'assign') return v.hope >= view.hopeGoal - 2 ? `Esperança em ${v.hope}: guarda o teu melhor em Intriga de reserva para travar a Propaganda.` : `${live} sistemas ainda podem esconder o Farol. Um Varrimento corta muitos de uma vez.`;
-    return top[0] ? `Mais provável: ${SYS[top[0][0]].name} (${Math.round(top[0][1] * 100)} %). Os sistemas mais vermelhos são os mais prováveis.` : 'Avança para a Orla.';
+    return top[0] ? `Mais provável: ${M().sys[top[0][0]].name} (${Math.round(top[0][1] * 100)} %). Os sistemas mais vermelhos são os mais prováveis.` : 'Avança para a Orla.';
   }
   const f = v.farol!;
-  const threat = SYSTEMS.filter(s => v.ships[s.id].heg > 0).map(s => ({ s, d: DIST[f][s.id] })).sort((a, b) => a.d - b.d)[0];
+  const threat = M().systems.filter(s => v.ships[s.id].heg > 0).map(s => ({ s, d: M().dist[f][s.id] })).sort((a, b) => a.d - b.d)[0];
   if (threat && threat.d <= 2) return `Naves da Hegemonia em ${threat.s.name}, a ${threat.d} salto${threat.d > 1 ? 's' : ''} do Farol. Reforça-o ou deixa alguém de reserva.`;
   if (v.phase === 'assign') return 'Propaganda dá Esperança. Guarda um líder com Intriga para travar as missões do rival.';
   return `Faltam ${view.hopeGoal - v.hope} de Esperança, ou aguentar até ao fim da ronda ${RULES.maxRounds}.`;
@@ -296,7 +298,7 @@ function RevealSheet({ view, opts, me, onClose, onPick }: { view: View; opts: st
         <p className="sec-t">Alvo</p>
         <div className="opts">{targets.map(id => (
           <button key={id} className="opt" aria-pressed={t === id} onClick={() => { setT(id); sound.select(); }}>
-            <span className="tx"><b>{SYS[id].name}</b><span>{REGIONS[SYS[id].region]}{view.ships[id].heg ? ` · ${view.ships[id].heg} naves da Hegemonia` : ''}</span></span>
+            <span className="tx"><b>{M().sys[id].name}</b><span>{REGIONS[M().sys[id].region]}{view.ships[id].heg ? ` · ${view.ships[id].heg} naves da Hegemonia` : ''}</span></span>
           </button>))}
         </div>
       </>}
@@ -310,20 +312,20 @@ function ActivateSheet({ view, me, mine, target, onClose, onGo }: { view: View; 
   const [l, setL] = useState(res[0]?.id); const [s, setS] = useState(srcs[0]); const max = s ? view.ships[s][me] : 0; const [n, setN] = useState(max);
   useEffect(() => setN(s ? view.ships[s][me] : 0), [s]);
   const enemy = view.ships[target][other(me)];
-  let conseq = `O líder fica em ${SYS[target].name} até ao fim da ronda e as naves não podem sair de lá.`;
+  let conseq = `O líder fica em ${M().sys[target].name} até ao fim da ronda e as naves não podem sair de lá.`;
   if (enemy) conseq = `Combate contra ${enemy} nave${enemy > 1 ? 's' : ''}. Lanças ${Math.min(n, 6)} dado${n > 1 ? 's' : ''} + ${LEAD[l!]?.comando ?? 0} pelo Comando; cada 5–6 destrói uma nave.`;
-  else if (me === 'heg' && !view.farolRevealed && FAROL_OPTIONS.includes(target)) conseq = `Se o Farol estiver em ${SYS[target].name}, é revelado e há combate. Se não estiver, risca-se da lista.`;
+  else if (me === 'heg' && !view.farolRevealed && M().farolOptions.includes(target)) conseq = `Se o Farol estiver em ${M().sys[target].name}, é revelado e há combate. Se não estiver, risca-se da lista.`;
   else if (me === 'liga' && target === view.farol) conseq = 'As naves entram no Farol e ficam escondidas.';
   else if (me === 'liga' && s === view.farol) conseq = 'Sair do Farol deixa rasto: a Hegemonia fica a saber que está perto.';
   return (
-    <Sheet title={`Mover para ${SYS[target].name}`} onClose={onClose} info={conseq}
+    <Sheet title={`Mover para ${M().sys[target].name}`} onClose={onClose} info={conseq}
       foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" disabled={!l || !s} onClick={() => onGo(l!, s!, n)}>Mover {n} nave{n > 1 ? 's' : ''}</button></>} two>
       <p className="sec-t">Líder que comanda</p>
       <div className="picks">{res.map(x => <button key={x.id} className="pick" aria-pressed={l === x.id} onClick={() => setL(x.id)}><Portrait id={x.id} size={44} /><b>{x.name.split(' ')[0]}</b><span>Comando {x.comando}</span></button>)}</div>
       <p className="sec-t">Naves de</p>
       <div className="opts">{srcs.map(id => (
         <button key={id} className="opt" aria-pressed={s === id} onClick={() => setS(id)}>
-          <span className="tx"><b>{SYS[id].name}</b><span>{view.ships[id][me]} nave{view.ships[id][me] > 1 ? 's' : ''}</span></span><span className="side">{DIST[id][target]} salto{DIST[id][target] > 1 ? 's' : ''}</span>
+          <span className="tx"><b>{M().sys[id].name}</b><span>{view.ships[id][me]} nave{view.ships[id][me] > 1 ? 's' : ''}</span></span><span className="side">{M().dist[id][target]} salto{M().dist[id][target] > 1 ? 's' : ''}</span>
         </button>))}
       </div>
       {max > 1 && <div className="stepper"><span>Quantas naves</span><div className="ctl"><button className="icon-btn" aria-label="Menos" onClick={() => setN(Math.max(1, n - 1))}>−</button><b>{n}</b><button className="icon-btn" aria-label="Mais" onClick={() => setN(Math.min(max, n + 1))}>+</button></div></div>}
@@ -339,7 +341,7 @@ function OpposeSheet({ view, me, mine, onAnswer }: { view: View; me: Faction; mi
   return (
     <Sheet title="Travar a missão?" onClose={() => onAnswer(null)} closable={false} info={<>{m.text} {LEAD[p.leader].name} lança {d} dado{d > 1 ? 's' : ''}; se te opuseres, precisa de mais sucessos do que tu. O teu líder fica usado.</>}
       foot={<><button className="btn sec" onClick={() => onAnswer(null)}>Deixar</button><button className="btn" disabled={!l} onClick={() => onAnswer(l)}>Opor com {l ? LEAD[l].name.split(' ')[0] : '…'}</button></>} two>
-      <div className="opt" style={{ cursor: 'default' }}><Portrait id={p.leader} size={44} /><span className="tx"><b>{m.name}{p.target ? ` em ${SYS[p.target].name}` : ''}</b></span></div>
+      <div className="opt" style={{ cursor: 'default' }}><Portrait id={p.leader} size={44} /><span className="tx"><b>{m.name}{p.target ? ` em ${M().sys[p.target].name}` : ''}</b></span></div>
       <div className="picks">{opp.map(x => <button key={x.id} className="pick" aria-pressed={l === x.id} onClick={() => setL(x.id)}><Portrait id={x.id} size={44} /><b>{x.name.split(' ')[0]}</b><span>Intriga {x.intriga}</span></button>)}</div>
     </Sheet>
   );
@@ -350,7 +352,7 @@ function CombatSheet({ ev, me, brief, onClose }: { ev: GameEvent; me: Faction; b
   useEffect(() => { if (shown >= c.rounds.length) return; const t = setTimeout(() => { setShown(shown + 1); sound.clash(); }, 900); return () => clearTimeout(t); }, [shown]);
   const def = other(c.attacker); const done = shown >= c.rounds.length;
   return (
-    <Sheet title={`Combate em ${SYS[c.system].name}`} onClose={onClose}
+    <Sheet title={`Combate em ${M().sys[c.system].name}`} onClose={onClose}
       foot={done ? <button className="btn" onClick={onClose}>Continuar</button> : <button className="btn sec" onClick={() => setShown(c.rounds.length)}>Saltar animação</button>}>
       <CombatScene c={c} shown={shown} />
       {c.rounds.slice(0, shown).map((r, i) => (
@@ -385,7 +387,7 @@ function LogSheet({ view, onClose }: { view: View; onClose: () => void }) {
 }
 
 function SystemSheet({ view, id, onClose }: { view: View; id: string; onClose: () => void }) {
-  const s = SYS[id]; const loy = view.loyalty[id];
+  const s = M().sys[id]; const loy = view.loyalty[id];
   const elim = view.me === 'heg' && view.intel.some(i => i.kind === 'sonda' && i.system === id);
   return (
     <Sheet title={s.name} onClose={onClose}>
@@ -395,7 +397,7 @@ function SystemSheet({ view, id, onClose }: { view: View; id: string; onClose: (
         <span>População</span><b>{s.pop}</b>
         <span>Lealdade</span><b>{loy ? (loy === 'liga' ? 'Liga' : 'Hegemonia') : 'Neutral'}</b>
         <span>Naves</span><b>{view.ships[id].liga} da Liga · {view.ships[id].heg} da Hegemonia</b>
-        <span>Vizinhos</span><b>{Object.keys(DIST[id]).filter(x => DIST[id][x] === 1).map(x => SYS[x].name).join(', ')}</b>
+        <span>Vizinhos</span><b>{Object.keys(M().dist[id]).filter(x => M().dist[id][x] === 1).map(x => M().sys[x].name).join(', ')}</b>
       </div>
       {view.me === 'liga' && view.farol === id && <p className="note">O teu Farol está aqui.</p>}
       {elim && <p className="note">Sondado: o Farol não está aqui.</p>}
@@ -416,16 +418,16 @@ function LeaderSheet({ id, onClose }: { id: string; onClose: () => void }) {
 function FarolPick({ view, me, onPick }: { view: View; me: Faction; onPick: (id: string) => void; room?: React.ReactNode }) {
   const [sel, setSel] = useState<string | null>(null);
   if (me === 'heg') return <section className="scr"><div className="end-top"><Lume size={96} className="lume-hero" /><h1>A caça vai começar</h1><p className="sub">A Liga está a esconder o Farol. O primeiro sinal chega já a seguir.</p></div></section>;
-  const opts = new Set(FAROL_OPTIONS);
+  const opts = new Set(M().farolOptions);
   return (
     <section className="scr">
       <div className="bar"><span /><h2>Esconde o Farol</h2><span /></div>
       <div className="board"><GalaxyMap view={view} selected={sel} onSelect={id => { if (opts.has(id)) { setSel(id); sound.select(); } }} marks={opts} /></div>
       <div className="console">
-        <div className="c-head"><h3>{sel ? SYS[sel].name : 'Onde fica o Farol?'}</h3>{sel && <div className="meta"><span className="chip">{REGIONS[SYS[sel].region]}</span><span className="chip">{DIST.coroa[sel]} saltos da capital</span></div>}</div>
-        <p className="c-body">{sel ? SYS[sel].lore : 'Só tu vês esta escolha. Longe do Anel Interior é mais seguro; mais perto do centro chegas depressa a todo o lado.'}</p>
+        <div className="c-head"><h3>{sel ? M().sys[sel].name : 'Onde fica o Farol?'}</h3>{sel && <div className="meta"><span className="chip">{REGIONS[M().sys[sel].region]}</span><span className="chip">{M().dist.coroa[sel]} saltos da capital</span></div>}</div>
+        <p className="c-body">{sel ? M().sys[sel].lore : 'Só tu vês esta escolha. Longe do Anel Interior é mais seguro; mais perto do centro chegas depressa a todo o lado.'}</p>
       </div>
-      <div className="actions one"><button className="btn liga" disabled={!sel} onClick={() => sel && onPick(sel)}>{sel ? `Esconder em ${SYS[sel].name}` : 'Toca num sistema com anel'}</button></div>
+      <div className="actions one"><button className="btn liga" disabled={!sel} onClick={() => sel && onPick(sel)}>{sel ? `Esconder em ${M().sys[sel].name}` : 'Toca num sistema com anel'}</button></div>
     </section>
   );
 }
@@ -439,7 +441,7 @@ function End({ view, me, onRematch, onExit }: { view: View; me: Faction; onRemat
         <Lume size={96} className="lume-hero" />
         <h1 style={{ color: won ? 'var(--ciano)' : '#ffb4a0' }}>{won ? 'Vitória' : 'Derrota'}</h1>
         <p className="why">{view.winReason}</p>
-        {view.decisive && <p className="sub">Jogada decisiva: {view.decisive}.{view.farol ? ` O Farol estava em ${SYS[view.farol].name}.` : ''}</p>}
+        {view.decisive && <p className="sub">Jogada decisiva: {view.decisive}.{view.farol ? ` O Farol estava em ${M().sys[view.farol].name}.` : ''}</p>}
         <div className="tally">
           <span className="h l">Liga{me === 'liga' ? ' (tu)' : ''}</span><span /><span className="h rr">Hegemonia{me === 'heg' ? ' (tu)' : ''}</span>
           {rows.map(([lab, k]) => <React.Fragment key={k}><b className="l">{view.stats.liga[k]}</b><span className="c">{lab}</span><b className="rr">{view.stats.heg[k]}</b></React.Fragment>)}

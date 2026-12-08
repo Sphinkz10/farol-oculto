@@ -122,3 +122,10 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Equilíbrio: 49 % Liga em 500 simulações; base inalterada (~51,7 %).
 - Validado: 25/25 testes, partida solo completa pela interface com draft, duelo online sem regressões.
 - Evidência: evidencia/v9-sangue-novo.png
+
+## 2026-12-08 — Mapas que mudam
+- Três mapas, à escolha no ecrã de modo e na sala: Galáxia nova (gerada em cada partida, com 3 formas), Nebulosa Partida (tempestades fecham rotas em cada ronda) e Clássico. Ver docs/mapas.md.
+- O motor, os bots e as Rotas de Contrato leem o mapa do estado da partida. Partidas antigas continuam no Clássico.
+- Equilíbrio medido entre 45 e 55 % para a Liga em todos os mapas, com e sem expansão.
+- Validado: 30/30 testes, partidas completas pela interface na Nebulosa e numa Galáxia nova, duelo online numa Galáxia nova com reconexão e desforra.
+- Evidência: evidencia/v10-mapas.png

@@ -1,7 +1,8 @@
 // Interface de Rotas de Contrato (Guerra de Fações e Cada um por si). Mesmas quatro faixas do Farol.
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { SYSTEMS, REGIONS } from '../data/regras';
-import { SYS, DIST, View } from '../engine/game';
+import { REGIONS } from '../data/regras';
+import { M, setMap } from './mapctx';
+import { View } from '../engine/game';
 import { CAction, C_RULES, TEAMS, SEAT_COLORS } from '../engine/contratos';
 import { SeatView, teamLabel } from '../engine/modes';
 import { GalaxyMap } from './Map';
@@ -10,12 +11,13 @@ import { Sheet, Info } from './kit';
 import { sound } from './sound';
 
 type RV = Extract<SeatView, { mode: 'guerra' | 'livre' }>;
-const blank = (): View => ({ me: 'liga', round: 1, phase: 'command', hope: 0, turn: 'liga', passed: { liga: false, heg: false }, loyalty: Object.fromEntries(SYSTEMS.map(s => [s.id, null])), ships: Object.fromEntries(SYSTEMS.map(s => [s.id, { liga: 0, heg: 0 }])), hiddenLiga: null, farol: null, farolRevealed: false, myOrders: {}, rivalCommitted: 0, sealed: { liga: false, heg: false }, revealed: [], used: {}, leaderAt: {}, pending: null, queue: [], intel: [], log: [], probesLeft: 0, winner: null, winReason: '', decisive: '', stats: {} as any, exp: false, roster: { liga: [], heg: [] }, blocked: {}, usedOnce: [], hopeGoal: 6 });
+const blank = (cv: { map: View['map']; closed: string[] }): View => ({ me: 'liga', round: 1, phase: 'command', hope: 0, turn: 'liga', passed: { liga: false, heg: false }, loyalty: Object.fromEntries(M().systems.map(s => [s.id, null])), ships: Object.fromEntries(M().systems.map(s => [s.id, { liga: 0, heg: 0 }])), hiddenLiga: null, farol: null, farolRevealed: false, myOrders: {}, rivalCommitted: 0, sealed: { liga: false, heg: false }, revealed: [], used: {}, leaderAt: {}, pending: null, queue: [], intel: [], log: [], probesLeft: 0, winner: null, winReason: '', decisive: '', stats: {} as any, exp: false, roster: { liga: [], heg: [] }, blocked: {}, usedOnce: [], hopeGoal: 6, map: cv.map, closed: cv.closed });
 
 export function teamColor(sv: { mode: string }, team: string) { return TEAMS[team] ? TEAMS[team].color : SEAT_COLORS[Number(team.slice(1)) % SEAT_COLORS.length] ?? '#8a969b'; }
 
 export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act: (a: CAction) => void; onPause: () => void; onRematch: () => void; onExit: () => void }) {
   const v = sv.v; const me = v.fleets[sv.seat];
+  setMap(v);
   const [sel, setSel] = useState<string | null>(null);
   const [posture, setPosture] = useState<'comercio' | 'ataque'>('comercio');
   const [ov, setOv] = useState<null | 'log' | 'truce' | 'rank' | { k: 'round'; r: number }>(null);
@@ -23,11 +25,11 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
   const prevAt = useRef(v.fleets.map(f => f.at));
   const [flights, setFlights] = useState<{ id: string; from: string; to: string; color: string }[]>([]);
   useEffect(() => { const fl = v.fleets.map((f, i) => ({ id: `r${v.round}-${i}`, from: prevAt.current[i], to: f.at, color: teamColor(sv, f.team) })).filter(x => x.from && x.from !== x.to); prevAt.current = v.fleets.map(f => f.at); if (fl.length) { setFlights(fl); setTimeout(() => setFlights([]), 1700); } }, [v.round, v.winner]);
-  const bg = useMemo(blank, []);
+  const bg = useMemo(() => blank(v), [v.map.id, v.closed.join()]);
   useEffect(() => { if (v.round !== lastRound.current && !v.winner) { const r = lastRound.current; lastRound.current = v.round; setSel(null); sound.move(); const t = setTimeout(() => { setOv({ k: 'round', r }); sound.produce(); }, 1500); return () => clearTimeout(t); } }, [v.round]);
   useEffect(() => { if (v.winner) (v.standings[0].team === sv.team ? sound.win() : sound.lose()); }, [v.winner]);
   const name = (team: string) => teamLabel(sv, team);
-  const reach = new Set(SYSTEMS.map(s => s.id).filter(id => DIST[me.at][id] <= C_RULES.move + (sv.mode === 'guerra' && me.team === 'liga' ? 1 : 0)));
+  const reach = new Set(M().ids.filter(id => M().dist[me.at][id] <= C_RULES.move + (sv.mode === 'guerra' && me.team === 'liga' ? 1 : 0)));
   const tokens: Record<string, { color: string; shape: 'circle' | 'diamond'; n: number; ring?: boolean }[]> = {};
   for (const f of v.fleets) (tokens[f.at] ??= []).push({ color: teamColor(sv, f.team), shape: f.cargo !== null ? 'diamond' : 'circle', n: f.ships, ring: f.seat === sv.seat });
   const cargo: Record<string, number> = {};
@@ -55,10 +57,10 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
     );
   }
 
-  let title = 'Dá a ordem da tua frota'; let body: React.ReactNode = myC ? <>Levas carga para <b>{SYS[myC.to].name}</b> ({DIST[me.at][myC.to]} saltos, vale {myC.value}).</> : <>Os números em caixas são contratos à espera em cada sistema. Toca num sistema com anel para lá ir.</>;
-  if (sel) { title = SYS[sel].name; const here = v.contracts.filter(c => !c.done && c.carrier === null && c.from === sel); const fl = v.fleets.filter(f => f.at === sel && f.seat !== sv.seat);
-    body = <>{here.length ? <>Contrato para <b>{SYS[here[0].to].name}</b>, vale {here[0].value}. </> : null}{fl.length ? <>Lá estão: {fl.map(f => `${name(f.team)} (${f.ships})`).join(', ')}. </> : null}{!here.length && !fl.length ? REGIONS[SYS[sel].region] : null}</>; }
-  if (v.myOrder) { title = 'Ordem dada'; body = <>Vais para <b>{SYS[v.myOrder.to].name}</b> em {v.myOrder.posture === 'ataque' ? 'ataque' : 'comércio'}. À espera de {waiting} frota{waiting > 1 ? 's' : ''}.</>; }
+  let title = 'Dá a ordem da tua frota'; let body: React.ReactNode = myC ? <>Levas carga para <b>{M().sys[myC.to].name}</b> ({M().dist[me.at][myC.to]} saltos, vale {myC.value}).</> : <>Os números em caixas são contratos à espera em cada sistema. Toca num sistema com anel para lá ir.</>;
+  if (sel) { title = M().sys[sel].name; const here = v.contracts.filter(c => !c.done && c.carrier === null && c.from === sel); const fl = v.fleets.filter(f => f.at === sel && f.seat !== sv.seat);
+    body = <>{here.length ? <>Contrato para <b>{M().sys[here[0].to].name}</b>, vale {here[0].value}. </> : null}{fl.length ? <>Lá estão: {fl.map(f => `${name(f.team)} (${f.ships})`).join(', ')}. </> : null}{!here.length && !fl.length ? REGIONS[M().sys[sel].region] : null}</>; }
+  if (v.myOrder) { title = 'Ordem dada'; body = <>Vais para <b>{M().sys[v.myOrder.to].name}</b> em {v.myOrder.posture === 'ataque' ? 'ataque' : 'comércio'}. À espera de {waiting} frota{waiting > 1 ? 's' : ''}.</>; }
 
   return (
     <section className="scr">
@@ -88,7 +90,7 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
       <button className="ticker" onClick={() => setOv('log')}><span className="dot" /><span className="t">{lastEv?.text ?? 'A partida começou.'}</span><span className="all">Registo</span></button>
 
       <div className="console">
-        <div className="c-head"><h3>{title}</h3><div className="meta"><span className="chip" style={{ background: teamColor(sv, sv.team), color: '#fff' }}>{SYS[me.at].name}</span><Info title={title}><p>{body}</p><p className="lead-in">Comércio carrega e entrega contratos (caixas com o valor). Ataque luta com a frota inimiga mais forte no destino.</p></Info></div></div>
+        <div className="c-head"><h3>{title}</h3><div className="meta"><span className="chip" style={{ background: teamColor(sv, sv.team), color: '#fff' }}>{M().sys[me.at].name}</span><Info title={title}><p>{body}</p><p className="lead-in">Comércio carrega e entrega contratos (caixas com o valor). Ataque luta com a frota inimiga mais forte no destino.</p></Info></div></div>
         {!v.myOrder && <div className="seg" role="group" aria-label="Postura">
           <button aria-pressed={posture === 'comercio'} onClick={() => setPosture('comercio')}>Comércio</button>
           <button aria-pressed={posture === 'ataque'} onClick={() => setPosture('ataque')}>Ataque</button>
@@ -98,7 +100,7 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
       <div className={`actions ${sv.mode === 'guerra' ? '' : 'one'}`}>
         {sv.mode === 'guerra' && <button className="btn sec" onClick={() => setOv('truce')}>Tréguas{v.truces.some(t => !t.accepted && t.by !== sv.team && t.until >= v.round) ? ' •' : ''}</button>}
         {v.myOrder ? <div className="waiting"><span className="spin" />Faltam {waiting}</div>
-          : <button className="btn" disabled={!sel || !reach.has(sel)} onClick={() => { act({ type: 'order', seat: sv.seat, to: sel!, posture }); sound.seal(); }}>{sel && reach.has(sel) ? (sel === me.at ? 'Ficar aqui' : `Ir para ${SYS[sel].name}`) : 'Escolhe o destino'}</button>}
+          : <button className="btn" disabled={!sel || !reach.has(sel)} onClick={() => { act({ type: 'order', seat: sv.seat, to: sel!, posture }); sound.seal(); }}>{sel && reach.has(sel) ? (sel === me.at ? 'Ficar aqui' : `Ir para ${M().sys[sel].name}`) : 'Escolhe o destino'}</button>}
       </div>
 
       {ov === 'log' && <Sheet title="Registo" onClose={() => setOv(null)}><div className="list">{[...v.log].reverse().map(e => <div key={e.seq} className="it"><span className="k">Ronda {e.round}</span><span>{e.text}</span></div>)}</div></Sheet>}

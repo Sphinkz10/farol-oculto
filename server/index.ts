@@ -7,13 +7,15 @@ import crypto from 'node:crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { createMatch, applyMatch, viewMatch, botStep, winnerOf, Match, Mode, MODES, MatchAction, RULES_VERSION } from '../src/engine/modes';
 import { store } from './store';
+import { MapKind } from '../src/data/mapas';
+const mapKind = (x: unknown): MapKind => (x === 'classico' || x === 'nebulosa' ? x : 'aleatorio');
 
 const PORT = Number(process.env.PORT ?? 8080);
 const DIST = path.resolve(process.env.DIST_DIR ?? 'dist');
 const APP_VERSION = process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 7) ?? process.env.APP_VERSION ?? 'local';
 
 interface SeatSlot { name: string | null; token: string | null; bot: boolean; team: string; ready: boolean }
-interface Room { code: string; mode: Mode; layout: string; exp?: boolean; diff: 'cadete' | 'veterano'; seats: SeatSlot[]; host: string; status: 'lobby' | 'playing'; match: Match | null; updated: number; games: number }
+interface Room { code: string; mode: Mode; layout: string; exp?: boolean; map?: MapKind; diff: 'cadete' | 'veterano'; seats: SeatSlot[]; host: string; status: 'lobby' | 'playing'; match: Match | null; updated: number; games: number }
 
 const rooms = new Map<string, Room>();
 const conns = new Map<WebSocket, { token: string; code: string | null }>();
@@ -39,7 +41,7 @@ function setLayout(r: Room, mode: Mode, layout: string) {
 function publicRoom(r: Room, token: string) {
   const mine = r.seats.findIndex(s => s.token === token);
   return {
-    code: r.code, mode: r.mode, layout: r.layout, exp: !!r.exp, diff: r.diff, status: r.status, version: RULES_VERSION, app: APP_VERSION, games: r.games,
+    code: r.code, mode: r.mode, layout: r.layout, exp: !!r.exp, map: r.map ?? 'aleatorio', diff: r.diff, status: r.status, version: RULES_VERSION, app: APP_VERSION, games: r.games,
     host: r.seats.findIndex(s => s.token === r.host), you: mine,
     seats: r.seats.map((s, i) => ({ name: s.bot ? `Bot ${i + 1}` : s.name, bot: s.bot, team: s.team, taken: !!s.token, ready: s.bot || s.ready, online: !!s.token && isOnline(s.token) })),
   };
@@ -86,7 +88,7 @@ function handle(ws: WebSocket, msg: any) {
     }
     case 'create': {
       const mode: Mode = (['equipas', 'guerra', 'livre'] as Mode[]).includes(msg.mode) ? msg.mode : 'equipas';
-      const r: Room = { code: code(), mode, layout: '', exp: !!msg.exp && mode === 'equipas', diff: msg.diff === 'cadete' ? 'cadete' : 'veterano', seats: [], host: c.token, status: 'lobby', match: null, updated: Date.now(), games: 0 };
+      const r: Room = { code: code(), mode, layout: '', exp: !!msg.exp && mode === 'equipas', map: mapKind(msg.map), diff: msg.diff === 'cadete' ? 'cadete' : 'veterano', seats: [], host: c.token, status: 'lobby', match: null, updated: Date.now(), games: 0 };
       r.seats = [{ name: name(msg.name), token: c.token, bot: false, team: '', ready: false }];
       setLayout(r, mode, msg.layout);
       rooms.set(r.code, r); c.code = r.code; broadcast(r); return;
@@ -119,14 +121,14 @@ function handle(ws: WebSocket, msg: any) {
       return broadcast(room);
     }
     case 'setup': if (!isHost || room.status !== 'lobby') return fail('Só o anfitrião muda o modo.');
-      setLayout(room, msg.mode, msg.layout); room.exp = !!msg.exp && room.mode === 'equipas'; if (msg.diff) room.diff = msg.diff === 'cadete' ? 'cadete' : 'veterano'; return broadcast(room);
+      setLayout(room, msg.mode, msg.layout); room.exp = !!msg.exp && room.mode === 'equipas'; if (msg.map) room.map = mapKind(msg.map); if (msg.diff) room.diff = msg.diff === 'cadete' ? 'cadete' : 'veterano'; return broadcast(room);
     case 'bot': { if (!isHost || room.status !== 'lobby') return; const s = room.seats[msg.seat]; if (!s || s.token) return; s.bot = !!msg.on; return broadcast(room); }
     case 'ready': { if (seatIdx < 0) return; room.seats[seatIdx].ready = !!msg.on; return broadcast(room); }
     case 'start': {
       if (!isHost || room.status !== 'lobby') return fail('Só o anfitrião começa a partida.');
       const missing = room.seats.filter(s => !s.bot && (!s.token || !s.ready));
       if (missing.length) return fail('Ainda há lugares vazios ou por confirmar.');
-      room.match = createMatch(room.mode, room.seats.map((s, i) => ({ name: s.bot ? `Bot ${i + 1}` : s.name!, bot: s.bot, team: s.team })), crypto.randomInt(2 ** 31), room.diff, { exp: !!room.exp });
+      room.match = createMatch(room.mode, room.seats.map((s, i) => ({ name: s.bot ? `Bot ${i + 1}` : s.name!, bot: s.bot, team: s.team })), crypto.randomInt(2 ** 31), room.diff, { exp: !!room.exp, map: room.map ?? 'aleatorio' });
       room.status = 'playing'; room.games++;
       broadcast(room); scheduleBots(room); return;
     }

@@ -3,6 +3,7 @@ import {
   RULES, SYSTEMS, ROUTES, LEADERS, MISSIONS, START_SHIPS, HEG_CAPITAL,
   Faction, RegionId, other, MissionDef,
 } from '../data/regras';
+import { MapDef, CLASSIC, topo, rollStorm } from '../data/mapas';
 
 export type Phase = 'draft' | 'farol' | 'assign' | 'command' | 'oppose' | 'end';
 export type Vis = 'all' | Faction;
@@ -34,6 +35,8 @@ export interface GameState {
   stats: Record<Faction, Stats>;
   actionIds: string[];
   exp: boolean; roster: Record<Faction, string[]>; blocked: Record<string, number>; usedOnce: string[]; skipProbes: number; hopeGoal: number;
+  /** Mapa da partida (ausente em partidas antigas: Clássico) e rotas fechadas pela tempestade. */
+  map?: MapDef; closed?: string[];
 }
 
 export type Action =
@@ -57,6 +60,8 @@ export function distances(from: string): Record<string, number> {
   while (q.length) { const c = q.shift()!; for (const n of ADJ[c]) if (d[n] === undefined) { d[n] = d[c] + 1; q.push(n); } }
   return d;
 }
+/** Topologia do mapa da partida, com as rotas fechadas nesta ronda. */
+export const T = (s: { map?: MapDef; closed?: string[] }) => topo(s);
 export const DIST: Record<string, Record<string, number>> = Object.fromEntries(SYSTEMS.map(s => [s.id, distances(s.id)]));
 
 // ---------- rng ----------
@@ -72,11 +77,13 @@ function shuffle<T>(s: GameState, a: T[]): T[] { for (let i = a.length - 1; i > 
 const blankStats = (): Stats => ({ missionsOk: 0, missionsFail: 0, shipsDestroyed: 0, combatsWon: 0, opposed: 0 });
 
 export const BASE_ROSTER: Record<Faction, string[]> = { liga: LEADERS.filter(l => l.faction === 'liga' && !l.exp).map(l => l.id), heg: LEADERS.filter(l => l.faction === 'heg' && !l.exp).map(l => l.id) };
-export function newGame(seed: number, opts: { exp?: boolean } = {}): GameState {
+export function newGame(seed: number, opts: { exp?: boolean; map?: MapDef } = {}): GameState {
+  const map = opts.map ?? CLASSIC; const s0 = { map };
   const ships: GameState['ships'] = {}; const loyalty: GameState['loyalty'] = {};
-  for (const s of SYSTEMS) { ships[s.id] = { liga: START_SHIPS[s.id]?.liga ?? 0, heg: START_SHIPS[s.id]?.heg ?? 0 }; loyalty[s.id] = s.loyal; }
+  for (const s of T(s0).systems) { ships[s.id] = { liga: START_SHIPS[s.id]?.liga ?? 0, heg: START_SHIPS[s.id]?.heg ?? 0 }; loyalty[s.id] = s.loyal; }
   if (opts.exp) ships[HEG_CAPITAL].heg += 2; // Sangue Novo: a Hegemonia responde à Liga reforçada
-  return {
+  const g: GameState = {
+    map, closed: [],
     hopeGoal: opts.exp ? RULES.hopeToWin + 1 : RULES.hopeToWin, exp: !!opts.exp, roster: opts.exp ? { liga: [], heg: [] } : structuredClone(BASE_ROSTER), blocked: {}, usedOnce: [], skipProbes: 0,
     seed, rng: seed >>> 0, round: 1, phase: opts.exp ? 'draft' : 'farol', hope: 0, loyalty, ships, farol: null, farolRevealed: false, probeDeck: [],
     orders: { liga: {}, heg: {} }, sealed: { liga: false, heg: false }, revealed: [], used: {}, leaderAt: {},
@@ -84,6 +91,14 @@ export function newGame(seed: number, opts: { exp?: boolean } = {}): GameState {
     intel: { liga: [], heg: [] }, log: [], seq: 0, winner: null, winReason: '', decisive: '',
     stats: { liga: blankStats(), heg: blankStats() }, actionIds: [],
   };
+  storm(g);
+  return g;
+}
+function storm(s: GameState) {
+  if (!s.map?.storm?.length) return;
+  s.closed = rollStorm(s.map, () => rand(s));
+  const names = s.closed.map(k => k.split('|').map(id => T(s).sys[id].name).join('–'));
+  ev(s, { vis: 'all', kind: 'tempestade', text: names.length ? `Tempestade na nebulosa: fechadas ${names.join(', ')} nesta ronda.` : 'A nebulosa acalmou: todas as rotas abertas.' });
 }
 
 function ev(s: GameState, e: Omit<GameEvent, 'seq' | 'round'>) { s.log.push({ ...e, seq: ++s.seq, round: s.round }); }
@@ -97,7 +112,7 @@ function addHope(s: GameState, n: number, why: string) {
 }
 
 // ---------- consultas ----------
-export type Q = { ships: GameState['ships']; used: Record<string, boolean>; leaderAt: Record<string, string | null>; loyalty: GameState['loyalty']; roster?: Record<Faction, string[]>; exp?: boolean; blocked?: Record<string, number>; round?: number; farol?: string | null; usedOnce?: string[] };
+export type Q = { map?: MapDef; closed?: string[]; ships: GameState['ships']; used: Record<string, boolean>; leaderAt: Record<string, string | null>; loyalty: GameState['loyalty']; roster?: Record<Faction, string[]>; exp?: boolean; blocked?: Record<string, number>; round?: number; farol?: string | null; usedOnce?: string[] };
 type RosterLike = { roster?: Record<Faction, string[]>; exp?: boolean; usedOnce?: string[] } | undefined;
 /** Líderes em jogo de uma fação (com a expansão, os 3 escolhidos). */
 export const leadersOf = (f: Faction, s?: RosterLike) => LEADERS.filter(l => l.faction === f && (s?.roster && s.roster[f].length ? s.roster[f].includes(l.id) : !l.exp));
@@ -111,14 +126,14 @@ const isBlocked = (s: Q, sys: string) => (s.blocked?.[sys] ?? -1) >= (s.round ??
 
 /** Alvos legais de uma missão, só com informação visível à própria fação. */
 export function missionTargets(s: Q, m: MissionDef): string[] {
-  const all = SYSTEMS.map(x => x.id);
+  const all = [...T(s).ids];
   const hegVisible = (id: string) => s.ships[id].heg > 0;
   switch (m.target) {
     case 'none': return [];
     case 'any': return all;
     case 'noHeg': return all.filter(id => !hegVisible(id) && s.loyalty[id] !== 'liga');
     case 'hasHeg': return all.filter(id => hegVisible(id) && (m.id !== 'repressao' || s.loyalty[id] !== 'heg'));
-    case 'farolAdj': return s.farol ? ADJ[s.farol].filter(id => FAROL_OPTIONS.includes(id) && !hegVisible(id)) : [];
+    case 'farolAdj': return s.farol ? T(s).adj[s.farol].filter(id => T(s).farolOptions.includes(id) && !hegVisible(id)) : [];
   }
 }
 export function revealable(s: GameState, f: Faction): string[] {
@@ -126,10 +141,10 @@ export function revealable(s: GameState, f: Faction): string[] {
 }
 export function moveSources(s: Q, f: Faction, target: string): string[] {
   if (f === 'liga' && isBlocked(s, target)) return [];
-  return SYSTEMS.map(x => x.id).filter(src => src !== target && DIST[src][target] <= RULES.moveRange && s.ships[src][f] > 0 && !locked(s, f, src) && !(f === 'liga' && isBlocked(s, src)));
+  return T(s).ids.filter(src => src !== target && T(s).dist[src][target] <= RULES.moveRange && s.ships[src][f] > 0 && !locked(s, f, src) && !(f === 'liga' && isBlocked(s, src)));
 }
 export function activationTargets(s: Q, f: Faction): string[] {
-  return SYSTEMS.map(x => x.id).filter(t => moveSources(s, f, t).length > 0);
+  return T(s).ids.filter(t => moveSources(s, f, t).length > 0);
 }
 export function canAct(s: GameState, f: Faction): boolean {
   if (revealable(s, f).length) return true;
@@ -156,11 +171,11 @@ export function apply(prev: GameState, a: Action): GameState {
     }
     case 'placeFarol': {
       if (s.phase !== 'farol') throw new Error('Fora de fase.');
-      if (!FAROL_OPTIONS.includes(a.system)) throw new Error('O Farol não pode ficar num sistema leal à Hegemonia.');
+      if (!T(s).farolOptions.includes(a.system)) throw new Error('O Farol não pode ficar num sistema leal à Hegemonia.');
       s.farol = a.system; s.ships[a.system].liga += RULES.farolStart + (leadersOf('liga', s).some(l => l.id === 'saul') ? 1 : 0);
-      s.probeDeck = shuffle(s, FAROL_OPTIONS.filter(x => x !== a.system));
+      s.probeDeck = shuffle(s, T(s).farolOptions.filter(x => x !== a.system));
       s.phase = 'assign';
-      ev(s, { vis: 'liga', kind: 'farol', faction: 'liga', system: a.system, text: `O Farol foi escondido em ${SYS[a.system].name}.` });
+      ev(s, { vis: 'liga', kind: 'farol', faction: 'liga', system: a.system, text: `O Farol foi escondido em ${T(s).sys[a.system].name}.` });
       ev(s, { vis: 'heg', kind: 'farol', faction: 'liga', text: 'A Liga escondeu o Farol algures na galáxia.' });
       signal(s); // sinal inicial
       return s;
@@ -191,19 +206,19 @@ export function apply(prev: GameState, a: Action): GameState {
       mustTurn(s, a.faction);
       const f = a.faction; const l = LEAD[a.leader];
       if (!l || l.faction !== f || s.used[l.id]) throw new Error('Esse líder não está de reserva.');
-      if (!SYS[a.target] || !SYS[a.source] || a.source === a.target || DIST[a.source][a.target] > RULES.moveRange) throw new Error('Essas naves estão longe demais.');
+      if (!T(s).sys[a.target] || !T(s).sys[a.source] || a.source === a.target || T(s).dist[a.source][a.target] > RULES.moveRange) throw new Error('Essas naves estão longe demais.');
       if (s.ships[a.source][f] < 1 || locked(s, f, a.source)) throw new Error('Essas naves não podem sair.');
       const n = Math.max(1, Math.min(a.count ?? s.ships[a.source][f], s.ships[a.source][f]));
       s.used[l.id] = true; s.leaderAt[l.id] = a.target;
       s.ships[a.source][f] -= n; s.ships[a.target][f] += n;
       const hiddenFrom = f === 'liga' && !s.farolRevealed && a.source === s.farol;
       const hiddenTo = f === 'liga' && !s.farolRevealed && a.target === s.farol;
-      const tName = SYS[a.target].name, sName = SYS[a.source].name;
+      const tName = T(s).sys[a.target].name, sName = T(s).sys[a.source].name;
       if (f === 'liga' && (hiddenFrom || hiddenTo)) {
         ev(s, { vis: 'liga', kind: 'mover', faction: f, system: a.target, text: `${l.name} levou ${n} nave${n > 1 ? 's' : ''} de ${sName} para ${tName}.` });
         ev(s, { vis: 'heg', kind: 'mover', faction: f, system: hiddenTo ? a.source : a.target,
           text: hiddenTo ? `Naves da Liga saíram de ${sName} por uma rota oculta.` : `${n} nave${n > 1 ? 's' : ''} da Liga surgi${n > 1 ? 'ram' : 'u'} em ${tName}, vindas de uma rota oculta.` });
-        s.intel.heg.push({ kind: 'rastro', round: s.round, system: hiddenTo ? a.source : a.target, systems: SYSTEMS.map(x => x.id).filter(x => DIST[x][hiddenTo ? a.source : a.target] <= RULES.moveRange) });
+        s.intel.heg.push({ kind: 'rastro', round: s.round, system: hiddenTo ? a.source : a.target, systems: T(s).ids.filter(x => T(s).dist[x][hiddenTo ? a.source : a.target] <= RULES.moveRange) });
       } else {
         ev(s, { vis: 'all', kind: 'mover', faction: f, system: a.target, from: a.source, text: `${l.name} levou ${n} nave${n > 1 ? 's' : ''} de ${sName} para ${tName}.` });
       }
@@ -228,7 +243,7 @@ export function apply(prev: GameState, a: Action): GameState {
       }
       s.revealed.push(m.id);
       const l = LEAD[lid];
-      ev(s, { vis: 'all', kind: 'revelar', faction: a.faction, system: target ?? undefined, text: `${l.name} revelou ${m.name}${target ? ` em ${SYS[target].name}` : ''}.` });
+      ev(s, { vis: 'all', kind: 'revelar', faction: a.faction, system: target ?? undefined, text: `${l.name} revelou ${m.name}${target ? ` em ${T(s).sys[target].name}` : ''}.` });
       if (m.kind === 'resolve') { resolveMission(s, a.faction, m.id, target, lid); if (!s.winner) nextTurn(s); return s; }
       if (opposers(s, other(a.faction)).length) { s.pending = { faction: a.faction, mission: m.id, leader: lid, target }; s.phase = 'oppose'; return s; }
       attempt(s, { faction: a.faction, mission: m.id, leader: lid, target }, null);
@@ -270,21 +285,21 @@ function attempt(s: GameState, p: Pending, opp: string | null) {
 function resolveMission(s: GameState, f: Faction, mid: string, target: string | null, lid: string) {
   const who = LEAD[lid].name;
   switch (mid) {
-    case 'propaganda': s.loyalty[target!] = 'liga'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${SYS[target!].name} junta-se à Liga. Esperança +1.` }); addHope(s, 1, `Propaganda de ${who} em ${SYS[target!].name}`); break;
-    case 'sabotagem': s.ships[target!].heg = Math.max(0, s.ships[target!].heg - 1); s.stats.liga.shipsDestroyed++; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `Uma nave da Hegemonia explodiu em ${SYS[target!].name}. Esperança +1.` }); if (RULES.sabotageHope) addHope(s, RULES.sabotageHope, `Sabotagem de ${who} em ${SYS[target!].name}`); break;
+    case 'propaganda': s.loyalty[target!] = 'liga'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} junta-se à Liga. Esperança +1.` }); addHope(s, 1, `Propaganda de ${who} em ${T(s).sys[target!].name}`); break;
+    case 'sabotagem': s.ships[target!].heg = Math.max(0, s.ships[target!].heg - 1); s.stats.liga.shipsDestroyed++; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `Uma nave da Hegemonia explodiu em ${T(s).sys[target!].name}. Esperança +1.` }); if (RULES.sabotageHope) addHope(s, RULES.sabotageHope, `Sabotagem de ${who} em ${T(s).sys[target!].name}`); break;
     case 'despiste': s.despiste = true; ev(s, { vis: 'liga', kind: 'efeito', faction: f, text: 'O próximo sinal da Hegemonia vai apontar para a região errada.' }); ev(s, { vis: 'heg', kind: 'efeito', faction: f, text: 'A Liga baralhou as comunicações. Desconfia do próximo sinal.' }); break;
     case 'angariar': s.queue.push({ faction: 'liga', count: 1, ready: s.round + 1 }); ev(s, { vis: 'all', kind: 'efeito', faction: f, text: `A Liga angariou 1 nave, pronta na ronda ${s.round + 1}.` }); break;
     case 'varrimento': {
-      const area = [target!, ...ADJ[target!]]; const hit = !!s.farol && area.includes(s.farol);
+      const area = [target!, ...T(s).adjAll[target!]]; const hit = !!s.farol && area.includes(s.farol);
       s.intel.heg.push({ kind: 'varrimento', round: s.round, system: target!, systems: area, hit });
-      ev(s, { vis: 'heg', kind: 'efeito', faction: f, system: target!, text: hit ? `Varrimento positivo: o Farol está em ${SYS[target!].name} ou num vizinho!` : `Varrimento negativo: o Farol não está em ${SYS[target!].name} nem nos vizinhos.` });
+      ev(s, { vis: 'heg', kind: 'efeito', faction: f, system: target!, text: hit ? `Varrimento positivo: o Farol está em ${T(s).sys[target!].name} ou num vizinho!` : `Varrimento negativo: o Farol não está em ${T(s).sys[target!].name} nem nos vizinhos.` });
       ev(s, { vis: 'liga', kind: 'efeito', faction: f, system: target!, text: hit ? 'O varrimento apanhou o sinal do Farol.' : 'O varrimento não encontrou nada.' });
       break;
     }
     case 'interrogatorio': probe(s, 'Interrogatório'); break;
-    case 'repressao': s.loyalty[target!] = 'heg'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${SYS[target!].name} foi submetido à Hegemonia. Esperança −1.` }); addHope(s, -1, ''); break;
+    case 'repressao': s.loyalty[target!] = 'heg'; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} foi submetido à Hegemonia. Esperança −1.` }); addHope(s, -1, ''); break;
     case 'contrabando': {
-      const n = SYSTEMS.filter(x => s.loyalty[x.id] === 'liga').length;
+      const n = T(s).systems.filter(x => s.loyalty[x.id] === 'liga').length;
       if (n >= 5) { ev(s, { vis: 'all', kind: 'efeito', faction: f, text: `O contrabando chegou a ${n} sistemas leais. Esperança +1.` }); addHope(s, 1, `Contrabando de ${who}`); }
       else ev(s, { vis: 'all', kind: 'efeito', faction: f, text: 'O contrabando não encontrou portos suficientes (precisa de 5 sistemas leais).' });
       break;
@@ -295,17 +310,17 @@ function resolveMission(s: GameState, f: Faction, mid: string, target: string | 
       s.usedOnce.push('mudanca');
       if (!s.probeDeck.includes(to)) { ev(s, { vis: 'all', kind: 'efeito', faction: f, text: 'A Mudança falhou: a rota estava vigiada por uma sonda.' }); break; }
       s.intel.heg.push({ kind: 'mudanca', round: s.round });
-      s.intel.heg.push({ kind: 'sinal', round: s.round, region: SYS[to].region });
+      s.intel.heg.push({ kind: 'sinal', round: s.round, region: T(s).sys[to].region });
       s.ships[to].liga += s.ships[from].liga; s.ships[from].liga = 0; s.farol = to;
       s.probeDeck = s.probeDeck.filter(x => x !== to); s.probeDeck.push(from);
-      ev(s, { vis: 'liga', kind: 'efeito', faction: f, system: to, text: `${who} mudou o Farol de ${SYS[from].name} para ${SYS[to].name}.` });
-      ev(s, { vis: 'heg', kind: 'efeito', faction: f, text: `A Liga mudou o Farol de sítio. A mudança deixou rasto na ${({ interior: 'Anel Interior', media: 'Faixa Média', orla: 'Orla' } as Record<string, string>)[SYS[to].region]}.` });
+      ev(s, { vis: 'liga', kind: 'efeito', faction: f, system: to, text: `${who} mudou o Farol de ${T(s).sys[from].name} para ${T(s).sys[to].name}.` });
+      ev(s, { vis: 'heg', kind: 'efeito', faction: f, text: `A Liga mudou o Farol de sítio. A mudança deixou rasto na ${({ interior: 'Anel Interior', media: 'Faixa Média', orla: 'Orla' } as Record<string, string>)[T(s).sys[to].region]}.` });
       break;
     }
-    case 'bloqueio': s.blocked[target!] = s.round + 1; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${SYS[target!].name} está bloqueado à Liga até ao fim da ronda ${s.round + 1}.` }); break;
+    case 'bloqueio': s.blocked[target!] = s.round + 1; ev(s, { vis: 'all', kind: 'efeito', faction: f, system: target!, text: `${T(s).sys[target!].name} está bloqueado à Liga até ao fim da ronda ${s.round + 1}.` }); break;
     case 'patrulha': probe(s, 'Patrulha'); break;
     case 'inquisicao': {
-      const region = SYS[s.farol!].region; s.intel.heg.push({ kind: 'sinal', round: s.round, region });
+      const region = T(s).sys[s.farol!].region; s.intel.heg.push({ kind: 'sinal', round: s.round, region });
       ev(s, { vis: 'heg', kind: 'sinal', faction: f, text: `Inquisição: o Farol está de certeza na ${({ interior: 'Anel Interior', media: 'Faixa Média', orla: 'Orla' } as Record<string, string>)[region]}.` });
       ev(s, { vis: 'liga', kind: 'efeito', faction: f, text: 'A Inquisição arrancou um sinal verdadeiro sobre o Farol.' });
       break;
@@ -318,12 +333,12 @@ function probe(s: GameState, why: string) {
   const c = s.probeDeck.shift();
   if (!c) { ev(s, { vis: 'heg', kind: 'sonda', faction: 'heg', text: 'Já não há sondas por lançar.' }); return; }
   s.intel.heg.push({ kind: 'sonda', round: s.round, system: c });
-  ev(s, { vis: 'heg', kind: 'sonda', faction: 'heg', system: c, text: `${why}: o Farol não está em ${SYS[c].name}.` });
+  ev(s, { vis: 'heg', kind: 'sonda', faction: 'heg', system: c, text: `${why}: o Farol não está em ${T(s).sys[c].name}.` });
   ev(s, { vis: 'liga', kind: 'sonda', faction: 'heg', text: why === 'Sonda' ? 'A Hegemonia lançou uma sonda.' : `A Hegemonia lançou uma sonda extra (${why.toLowerCase()}).` });
 }
 function signal(s: GameState) {
   if (!s.farol) return;
-  const truth = SYS[s.farol].region; const regions: RegionId[] = ['interior', 'media', 'orla'];
+  const truth = T(s).sys[s.farol].region; const regions: RegionId[] = ['interior', 'media', 'orla'];
   const honest = !s.despiste && rand(s) < RULES.signalTruth;
   const wrong = regions.filter(r => r !== truth); const region = honest ? truth : wrong[Math.floor(rand(s) * wrong.length)];
   s.intel.heg.push({ kind: 'sinal', round: s.round, region });
@@ -354,7 +369,7 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
   else if (s.ships[sys].heg > 0 && s.ships[sys].liga === 0) winner = 'heg';
   else if (s.ships[sys].heg > 0 && s.ships[sys].liga > 0) { s.ships[source][attacker] += s.ships[sys][attacker]; s.ships[sys][attacker] = 0; winner = defender; }
   if (winner) s.stats[winner].combatsWon++;
-  const name = SYS[sys].name;
+  const name = T(s).sys[sys].name;
   const text = winner === null ? `Combate em ${name}: as duas frotas foram destruídas.`
     : `Combate em ${name}: ${winner === 'liga' ? 'a Liga' : 'a Hegemonia'} ${winner === attacker ? 'venceu' : 'resistiu'}.`;
   ev(s, { vis: 'all', kind: 'combate', faction: attacker, system: sys, text, combat: { system: sys, attacker, rounds, winner, farol: isFarol, start } });
@@ -388,20 +403,21 @@ function refresh(s: GameState) {
   s.skipProbes = 0;
   signal(s);
   for (const f of ['liga', 'heg'] as Faction[]) {
-    const loyal = SYSTEMS.filter(x => s.loyalty[x.id] === f && x.pop > 0 && s.ships[x.id][other(f)] === 0).length;
+    const loyal = T(s).systems.filter(x => s.loyalty[x.id] === f && x.pop > 0 && s.ships[x.id][other(f)] === 0).length;
     const n = Math.min(RULES.buildMax, Math.max(RULES.buildMin, loyal)) + (f === 'liga' ? 1 : RULES.hegBuildBonus);
     s.queue.push({ faction: f, count: n, ready: s.round + 1 });
     ev(s, { vis: 'all', kind: 'construir', faction: f, text: `${f === 'liga' ? 'A Liga' : 'A Hegemonia'} pôs ${n} nave${n > 1 ? 's' : ''} na fila, prontas na ronda ${s.round + 1}.` });
   }
   s.round++; s.phase = 'assign'; s.turn = 'liga'; s.passed = { liga: false, heg: false };
   ev(s, { vis: 'all', kind: 'ronda', text: `Começa a ronda ${s.round} de ${RULES.maxRounds}.` });
+  storm(s);
 }
 function deploy(s: GameState, q: QueueItem) {
   let at: string | null = null;
   if (q.faction === 'liga') at = s.farol;
   else {
-    const cands = [HEG_CAPITAL, ...SYSTEMS.map(x => x.id)].filter(id => s.loyalty[id] === 'heg' && s.ships[id].liga === 0);
-    at = cands[0] ?? SYSTEMS.map(x => x.id).find(id => s.ships[id].heg > 0) ?? null;
+    const cands = [HEG_CAPITAL, ...T(s).ids].filter(id => s.loyalty[id] === 'heg' && s.ships[id].liga === 0);
+    at = cands[0] ?? T(s).ids.find(id => s.ships[id].heg > 0) ?? null;
   }
   if (!at) return;
   s.ships[at][q.faction] += q.count;
@@ -409,7 +425,7 @@ function deploy(s: GameState, q: QueueItem) {
   if (q.faction === 'liga' && !s.farolRevealed) {
     ev(s, { vis: 'liga', kind: 'chegada', faction: 'liga', system: at, text: `Chegaram ${n} nave${n > 1 ? 's' : ''} ao Farol.` });
     ev(s, { vis: 'heg', kind: 'chegada', faction: 'liga', text: `Chegaram ${n} nave${n > 1 ? 's' : ''} da Liga ao Farol escondido.` });
-  } else ev(s, { vis: 'all', kind: 'chegada', faction: q.faction, system: at, text: `Chegaram ${n} nave${n > 1 ? 's' : ''} ${q.faction === 'liga' ? 'da Liga' : 'da Hegemonia'} a ${SYS[at].name}.` });
+  } else ev(s, { vis: 'all', kind: 'chegada', faction: q.faction, system: at, text: `Chegaram ${n} nave${n > 1 ? 's' : ''} ${q.faction === 'liga' ? 'da Liga' : 'da Hegemonia'} a ${T(s).sys[at].name}.` });
 }
 
 // ---------- vista por assento ----------
@@ -422,6 +438,7 @@ export interface View {
   pending: Pending | null; queue: QueueItem[]; intel: Intel[]; log: GameEvent[];
   probesLeft: number; winner: Faction | null; winReason: string; decisive: string; stats: GameState['stats'];
   exp: boolean; roster: Record<Faction, string[]>; blocked: Record<string, number>; usedOnce: string[]; hopeGoal: number;
+  map: MapDef; closed: string[];
 }
 export function viewFor(s: GameState, me: Faction): View {
   const hide = me === 'heg' && !s.farolRevealed && !s.winner && !!s.farol;
@@ -443,5 +460,6 @@ export function viewFor(s: GameState, me: Faction): View {
     log: s.log.filter(e => e.vis === 'all' || e.vis === me), probesLeft: s.probeDeck.length,
     winner: s.winner, winReason: s.winReason, decisive: s.decisive, stats: structuredClone(s.stats),
     hopeGoal: s.hopeGoal, exp: s.exp, roster: structuredClone(s.roster), blocked: { ...s.blocked }, usedOnce: [...s.usedOnce],
+    map: s.map ?? CLASSIC, closed: [...(s.closed ?? [])],
   };
 }

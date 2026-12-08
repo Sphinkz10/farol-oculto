@@ -1,7 +1,8 @@
 // Rotas de Contrato: motor para Guerra de Fações (3–4 fações, 1–2 frotas cada) e Cada um por si (3–8 frotas).
 // Ordens simultâneas e secretas; resolução determinística pela seed. Ver docs/regras-contratos.md.
-import { SYSTEMS } from '../data/regras';
-import { ADJ, DIST, SYS } from './game';
+import { ADJ } from './game';
+import { MapDef, CLASSIC, topo, rollStorm } from '../data/mapas';
+const T = (s: { map?: MapDef; closed?: string[] }) => topo(s);
 
 export type CMode = 'guerra' | 'livre';
 export interface Fleet { seat: number; team: string; home: string; at: string; ships: number; cargo: number | null; points: number; deliveries: number; sunk: number }
@@ -13,6 +14,7 @@ export interface CState {
   mode: CMode; seed: number; rng: number; round: number; maxRounds: number; nextId: number; seq: number;
   fleets: Fleet[]; contracts: Contract[]; orders: Record<number, Order>; truces: Truce[]; log: CEvent[];
   winner: string | null; winReason: string; actionIds: string[]; names: string[];
+  map?: MapDef; closed?: string[];
 }
 export type CAction =
   | { id?: string; type: 'order'; seat: number; to: string; posture: Order['posture'] }
@@ -34,26 +36,31 @@ const d6 = (s: CState) => 1 + Math.floor(rand(s) * 6);
 const ev = (s: CState, text: string, vis: CEvent['vis'] = 'all', system?: string) => s.log.push({ seq: ++s.seq, round: s.round, vis, text, system });
 export const trait = (s: CState, team: string, t: string) => s.mode === 'guerra' && team === t;
 export const moveRange = (s: CState, f: Fleet) => C_RULES.move + (trait(s, f.team, 'liga') ? 1 : 0);
-export const reachable = (s: CState, f: Fleet) => SYSTEMS.map(x => x.id).filter(id => DIST[f.at][id] <= moveRange(s, f));
+export const reachable = (s: CState, f: Fleet) => T(s).ids.filter(id => T(s).dist[f.at][id] <= moveRange(s, f));
 export const teamName = (s: CState, team: string) => s.mode === 'guerra' ? TEAMS[team].name : s.names?.[Number(team.slice(1))] ?? `Frota ${Number(team.slice(1)) + 1}`;
 
 function spawn(s: CState) {
   const want = Math.max(2, Math.ceil(s.fleets.length * 0.75) + 1);
   let guard = 0;
   while (s.contracts.filter(c => !c.done && c.carrier === null).length < want && guard++ < 50) {
-    const ids = SYSTEMS.map(x => x.id);
+    const ids = T(s).ids;
     const from = ids[Math.floor(rand(s) * ids.length)]; const to = ids[Math.floor(rand(s) * ids.length)];
-    const d = DIST[from][to]; if (d < 2) continue;
+    const d = T(s).dist[from][to]; if (d < 2) continue;
     if (s.contracts.some(c => !c.done && c.from === from)) continue;
     const c: Contract = { id: s.nextId++, from, to, value: d + 1, carrier: null, done: false };
-    s.contracts.push(c); ev(s, `Novo contrato: carga de ${SYS[from].name} para ${SYS[to].name}, vale ${c.value}.`, 'all', from);
+    s.contracts.push(c); ev(s, `Novo contrato: carga de ${T(s).sys[from].name} para ${T(s).sys[to].name}, vale ${c.value}.`, 'all', from);
   }
 }
 
-export function newContracts(mode: CMode, seed: number, teams: string[], names: string[] = []): CState {
-  const s: CState = { names, mode, seed, rng: seed >>> 0, round: 1, maxRounds: C_RULES.maxRounds, nextId: 1, seq: 0, fleets: [], contracts: [], orders: {}, truces: [], log: [], winner: null, winReason: '', actionIds: [] };
+export function newContracts(mode: CMode, seed: number, teams: string[], names: string[] = [], map: MapDef = CLASSIC): CState {
+  const s: CState = { map, closed: [], names, mode, seed, rng: seed >>> 0, round: 1, maxRounds: C_RULES.maxRounds, nextId: 1, seq: 0, fleets: [], contracts: [], orders: {}, truces: [], log: [], winner: null, winReason: '', actionIds: [] };
   teams.forEach((team, i) => { const home = HOMES[i % HOMES.length]; s.fleets.push({ seat: i, team, home, at: home, ships: C_RULES.startShips, cargo: null, points: 0, deliveries: 0, sunk: 0 }); });
-  spawn(s); return s;
+  storm(s); spawn(s); return s;
+}
+function storm(s: CState) {
+  if (!s.map?.storm?.length) return;
+  s.closed = rollStorm(s.map, () => rand(s));
+  ev(s, s.closed.length ? `Tempestade na nebulosa: fechadas ${s.closed.map(k => k.split('|').map(id => T(s).sys[id].name).join('–')).join(', ')}.` : 'A nebulosa acalmou: todas as rotas abertas.');
 }
 
 export function applyC(prev: CState, a: CAction): CState {
@@ -101,7 +108,7 @@ function resolve(s: CState) {
       const rd = Array.from({ length: def.ships + (trait(s, def.team, 'heg') ? 1 : 0) }, () => d6(s));
       const ha = ra.filter(x => x >= C_RULES.hit).length, hd = rd.filter(x => x >= C_RULES.hit).length;
       def.ships = Math.max(0, def.ships - ha); att.ships = Math.max(0, att.ships - hd);
-      ev(s, `Combate em ${SYS[sys].name}: ${name(att)} [${ra.join(' ')}] contra ${name(def)} [${rd.join(' ')}]. ${name(def)} perde ${ha}, ${name(att)} perde ${hd}.`, 'all', sys);
+      ev(s, `Combate em ${T(s).sys[sys].name}: ${name(att)} [${ra.join(' ')}] contra ${name(def)} [${rd.join(' ')}]. ${name(def)} perde ${ha}, ${name(att)} perde ${hd}.`, 'all', sys);
       for (const [x, y] of [[def, att], [att, def]] as const) if (x.ships === 0) sink(s, x, y);
     }
   }
@@ -113,19 +120,19 @@ function resolve(s: CState) {
       if (c.to === f.at) {
         const pts = c.value + (trait(s, f.team, 'mer') ? 1 : 0);
         f.points += pts; f.deliveries++; c.done = true; c.carrier = null; f.cargo = null;
-        ev(s, `${name(f)} entregou a carga em ${SYS[f.at].name}: +${pts} pontos.`, 'all', f.at);
+        ev(s, `${name(f)} entregou a carga em ${T(s).sys[f.at].name}: +${pts} pontos.`, 'all', f.at);
       }
     }
     if (f.cargo === null) {
       const c = s.contracts.filter(c => !c.done && c.carrier === null && c.from === f.at).sort((a, b) => b.value - a.value)[0];
-      if (c) { c.carrier = f.seat; f.cargo = c.id; ev(s, `${name(f)} carregou em ${SYS[f.at].name} com destino a ${SYS[c.to].name}.`, 'all', f.at); }
+      if (c) { c.carrier = f.seat; f.cargo = c.id; ev(s, `${name(f)} carregou em ${T(s).sys[f.at].name} com destino a ${T(s).sys[c.to].name}.`, 'all', f.at); }
     }
   }
   // 4. reforços e regresso dos afundados
   for (const f of s.fleets) { if (f.ships === 0) { f.at = f.home; f.ships = C_RULES.respawnShips; } else f.ships = Math.min(C_RULES.maxShips, f.ships + 1); }
   s.orders = {};
   if (s.round >= s.maxRounds) return finish(s);
-  s.round++; spawn(s);
+  s.round++; storm(s); spawn(s);
 }
 function sink(s: CState, lost: Fleet, by: Fleet) {
   lost.sunk++;
@@ -133,7 +140,7 @@ function sink(s: CState, lost: Fleet, by: Fleet) {
   if (lost.cargo === null) return;
   const c = s.contracts.find(c => c.id === lost.cargo)!; lost.cargo = null;
   if (trait(s, by.team, 'cor') && by.cargo === null && by.ships > 0) { c.carrier = by.seat; by.cargo = c.id; ev(s, `${teamName(s, by.team)} abordou e roubou a carga.`, 'all', lost.at); }
-  else { c.carrier = null; c.from = lost.at; ev(s, `A carga ficou à deriva em ${SYS[lost.at].name}.`, 'all', lost.at); }
+  else { c.carrier = null; c.from = lost.at; ev(s, `A carga ficou à deriva em ${T(s).sys[lost.at].name}.`, 'all', lost.at); }
 }
 
 export function standings(s: CState) {
@@ -150,7 +157,7 @@ function finish(s: CState) {
   ev(s, s.winReason);
 }
 
-export interface CView { mode: CMode; seat: number; team: string; round: number; maxRounds: number; fleets: Fleet[]; contracts: Contract[]; myOrder: Order | null; submitted: number[]; truces: Truce[]; log: CEvent[]; winner: string | null; winReason: string; standings: ReturnType<typeof standings> }
+export interface CView { mode: CMode; seat: number; team: string; round: number; maxRounds: number; fleets: Fleet[]; contracts: Contract[]; myOrder: Order | null; submitted: number[]; truces: Truce[]; log: CEvent[]; winner: string | null; winReason: string; standings: ReturnType<typeof standings>; map: MapDef; closed: string[] }
 export function viewC(s: CState, seat: number): CView {
   const team = s.fleets[seat].team;
   return {
@@ -158,6 +165,7 @@ export function viewC(s: CState, seat: number): CView {
     myOrder: s.orders[seat] ?? null, submitted: Object.keys(s.orders).map(Number),
     truces: s.truces.filter(t => t.a === team || t.b === team), log: s.log.filter(e => e.vis === 'all' || e.vis.includes(team)),
     winner: s.winner, winReason: s.winReason, standings: standings(s),
+    map: s.map ?? CLASSIC, closed: [...(s.closed ?? [])],
   };
 }
 
@@ -168,8 +176,8 @@ export function botC(v: CView): CAction | null {
   const pend = v.truces.find(t => !t.accepted && t.by !== v.team && t.until >= v.round);
   if (pend && (v.seat + v.round) % 2 === 0) return { type: 'acceptTruce', seat: v.seat, with: pend.by };
   const range = C_RULES.move + (v.mode === 'guerra' && me.team === 'liga' ? 1 : 0);
-  const reach = SYSTEMS.map(x => x.id).filter(id => DIST[me.at][id] <= range);
-  const toward = (goal: string) => reach.sort((a, b) => DIST[a][goal] - DIST[b][goal] || a.localeCompare(b))[0];
+  const reach = T(v).ids.filter(id => T(v).dist[me.at][id] <= range);
+  const toward = (goal: string) => reach.sort((a, b) => T(v).dist[a][goal] - T(v).dist[b][goal] || a.localeCompare(b))[0];
   const truce = (t: string) => v.truces.some(x => x.accepted && x.until >= v.round && (x.a === t || x.b === t));
   const prey = v.fleets.filter(f => f.team !== me.team && f.cargo !== null && f.ships < me.ships && reach.includes(f.at) && !truce(f.team)).sort((a, b) => a.ships - b.ships)[0];
   if (me.cargo !== null) {
@@ -178,7 +186,7 @@ export function botC(v: CView): CAction | null {
   }
   if (prey && me.ships >= 3) return { type: 'order', seat: v.seat, to: prey.at, posture: 'ataque' };
   const open = v.contracts.filter(c => !c.done && c.carrier === null);
-  const best = open.map(c => ({ c, s: c.value / (DIST[me.at][c.from] + DIST[c.from][c.to] + 1) })).sort((a, b) => b.s - a.s || a.c.id - b.c.id)[0];
+  const best = open.map(c => ({ c, s: c.value / (T(v).dist[me.at][c.from] + T(v).dist[c.from][c.to] + 1) })).sort((a, b) => b.s - a.s || a.c.id - b.c.id)[0];
   return { type: 'order', seat: v.seat, to: best ? toward(best.c.from) : me.at, posture: 'comercio' };
 }
 export { ADJ };

@@ -11,6 +11,8 @@ import { useNet, PubRoom, savedRoom, savedName, rememberName } from './net';
 import { sound } from './sound';
 import { Home, Tab, Story } from './Home';
 import { ModeArt } from './scenes';
+import { MapThumb } from './MapThumb';
+import { MapKind, MAP_KINDS } from '../data/mapas';
 import { CosmosSky, ThemeId, THEMES } from './cosmos';
 
 type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
@@ -41,10 +43,10 @@ export default function App() {
   const go = (s: Screen) => { sound.unlock(); setScreen(s); if (s.k === 'menu' && hosted && location.pathname !== '/') history.replaceState(null, '', '/'); };
   useEffect(() => { if (screen.k === 'room' && net.room && hosted && location.pathname !== `/s/${net.room.code}`) history.replaceState(null, '', `/s/${net.room.code}`); }, [screen.k, net.room?.code]);
 
-  const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings, coach = false, exp = false) => {
+  const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings, coach = false, exp = false, map: MapKind = 'aleatorio') => {
     const L = MODES[mode].layouts.find(l => l.id === layout)!;
     const seats: Seat[] = L.teams.map((team, i) => ({ name: i === mySeat ? 'Tu' : `Bot ${i + 1}`, bot: i !== mySeat, team }));
-    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff, { exp: exp && !coach }), seat: mySeat, settings: s, coach };
+    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff, { exp: exp && !coach, map: coach ? 'classico' : map }), seat: mySeat, settings: s, coach };
     setSolo(sv); saveSolo(sv); setSettings(s); go({ k: 'solo' });
   };
 
@@ -63,7 +65,7 @@ export default function App() {
   else if (screen.k === 'friends') body = <FriendsHub onBack={() => go({ k: 'menu' })} onCreate={() => go({ k: 'mode', friends: true })} err={net.err} online={net.online}
     onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); setScreen({ k: 'join', code }); }} />;
   else if (screen.k === 'mode') body = <ModeScreen friends={screen.friends} settings={settings} onBack={() => go({ k: 'menu' })}
-    onSolo={startSolo} onCreate={(mode, layout, diff, name, exp) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name, exp }); go({ k: 'room' }); }} />;
+    onSolo={startSolo} onCreate={(mode, layout, diff, name, exp, map) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name, exp, map }); go({ k: 'room' }); }} />;
   else if (screen.k === 'join') body = <JoinScreen code={screen.code} err={net.gone ? 'Essa sala já não existe. Pede um convite novo.' : net.err} online={net.online} onBack={() => go({ k: 'menu' })}
     onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); }} />;
   else if (screen.k === 'solo' && solo) body = <SoloGame key={solo.match.seed} solo={solo} settings={settings} onCoachDone={finishTutorial}
@@ -104,8 +106,10 @@ function FriendsHub({ onBack, onCreate, onJoin, err, online }: { onBack: () => v
 }
 
 // ================= Escolha de modo =================
-function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: boolean; settings: Settings; onBack: () => void; onSolo: (m: Mode, l: string, seat: number, s: Settings, coach?: boolean, exp?: boolean) => void; onCreate: (m: Mode, l: string, d: Settings['diff'], name: string, exp: boolean) => void }) {
+function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: boolean; settings: Settings; onBack: () => void; onSolo: (m: Mode, l: string, seat: number, s: Settings, coach?: boolean, exp?: boolean, map?: MapKind) => void; onCreate: (m: Mode, l: string, d: Settings['diff'], name: string, exp: boolean, map: MapKind) => void }) {
   const [exp, setExp] = useState(false);
+  const [map, setMapKind] = useState<MapKind>(() => { try { return (localStorage.getItem('farol-mapa') as MapKind) || 'aleatorio'; } catch { return 'aleatorio'; } });
+  const pickMap = (k: MapKind) => { setMapKind(k); sound.select(); try { localStorage.setItem('farol-mapa', k); } catch { /* */ } };
   const [mode, setMode] = useState<Mode>('equipas');
   const [layout, setLayout] = useState<Record<Mode, string>>({ equipas: '1x1', guerra: '4x1', livre: '4' });
   const [seat, setSeat] = useState(0);
@@ -132,6 +136,7 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: 
         {!friends && mode !== 'livre' && <div className="field"><div className="lbl">O teu lado</div>
           <div className="seg wrap" role="group">{myTeams.map(t => <button key={t} aria-pressed={L.teams[seat] === t} onClick={() => setSeat(L.teams.indexOf(t))}>{mode === 'guerra' ? TEAMS[t].name : t === 'liga' ? 'Liga Livre' : 'Hegemonia'}</button>)}</div>
         </div>}
+        <MapPicker value={map} onChange={pickMap} />
         {mode === 'equipas' && <div className="exp-toggle"><Toggle label="Expansão Sangue Novo" hint="" on={exp} onChange={setExp} /></div>}
         <button className="linkish" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Menos opções' : 'Mais opções: bots, som e animações'}</button>
         {more && <div className="field" style={{ display: 'grid', gap: 8 }}>
@@ -140,8 +145,8 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: 
           <Toggle label="Som" hint="Efeitos e ambiente da ponte" on={s.sound} onChange={v => setS({ ...s, sound: v })} />
         </div>}
       </div>
-      {friends ? <button className="btn wide" disabled={!name.trim()} onClick={() => onCreate(mode, layout[mode], s.diff, name.trim(), exp && mode === 'equipas')}>{name.trim() ? 'Criar sala' : 'Escreve o teu nome'}</button>
-        : <button className="btn wide" onClick={() => onSolo(mode, layout[mode], seat, s, false, exp && mode === 'equipas')}>Começar · {L.label}</button>}
+      {friends ? <button className="btn wide" disabled={!name.trim()} onClick={() => onCreate(mode, layout[mode], s.diff, name.trim(), exp && mode === 'equipas', map)}>{name.trim() ? 'Criar sala' : 'Escreve o teu nome'}</button>
+        : <button className="btn wide" onClick={() => onSolo(mode, layout[mode], seat, s, false, exp && mode === 'equipas', map)}>Começar · {L.label}</button>}
     </section>
   );
 }
@@ -184,7 +189,7 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
       <div className="bar"><button className="icon-btn" onClick={onLeave} aria-label="Sair da sala">{Icon.back}</button><h2>Sala {room.code}</h2><span /></div>
       <div className="form">
         <div className="console">
-          <div className="c-head"><h3>{MODES[room.mode].name} · {L.label}</h3>{room.exp && room.mode === 'equipas' && <span className="chip liga">Sangue Novo</span>}<div className="meta">{host && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setSetup(true)}>Mudar</button>}<Info title={MODES[room.mode].name}><p>{MODES[room.mode].win}</p><p className="lead-in">Ao vivo: todos jogam ao mesmo tempo. Se a ligação cair, voltas ao mesmo lugar.</p></Info></div></div>
+          <div className="c-head"><h3>{MODES[room.mode].name} · {L.label}</h3>{room.exp && room.mode === 'equipas' && <span className="chip liga">Sangue Novo</span>}<span className="chip">{MAP_KINDS.find(k => k.id === (room.map ?? 'aleatorio'))!.name}</span><div className="meta">{host && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setSetup(true)}>Mudar</button>}<Info title={MODES[room.mode].name}><p>{MODES[room.mode].win}</p><p className="lead-in">Ao vivo: todos jogam ao mesmo tempo. Se a ligação cair, voltas ao mesmo lugar.</p></Info></div></div>
           <div className="invite"><span className="lnk">{link.replace(/^https?:\/\//, '')}</span><button className="btn sm" onClick={copy}>{copied ? 'Copiado' : 'Copiar convite'}</button></div>
         </div>
         {teams.map(t => (
@@ -214,13 +219,26 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
     </section>
   );
 }
+function MapPicker({ value, onChange }: { value: MapKind; onChange: (k: MapKind) => void }) {
+  const cur = MAP_KINDS.find(k => k.id === value)!;
+  return (
+    <div className="field"><div className="lbl">Mapa</div>
+      <div className="map-pick" role="group" aria-label="Mapa">{MAP_KINDS.map(k => (
+        <button key={k.id} className="map-card" aria-pressed={value === k.id} onClick={() => onChange(k.id)}>
+          <MapThumb kind={k.id} /><b>{k.name}</b>
+        </button>))}</div>
+      <p className="map-line">{cur.line}</p>
+    </div>
+  );
+}
 function SetupSheet({ room, onClose, send }: { room: PubRoom; onClose: () => void; send: (m: object) => void }) {
-  const [mode, setMode] = useState<Mode>(room.mode); const [layout, setLayout] = useState(room.layout); const [exp, setExp] = useState(!!room.exp);
+  const [mode, setMode] = useState<Mode>(room.mode); const [layout, setLayout] = useState(room.layout); const [exp, setExp] = useState(!!room.exp); const [map, setMapKind] = useState<MapKind>(room.map ?? 'aleatorio');
   const L = MODES[mode].layouts.find(l => l.id === layout) ?? MODES[mode].layouts[0];
   return (
-    <Sheet title="Modo e lugares" onClose={onClose} foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" onClick={() => { send({ t: 'setup', mode, layout: L.id, exp: exp && mode === 'equipas' }); onClose(); }}>Aplicar</button></>} two>
+    <Sheet title="Modo e lugares" onClose={onClose} foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" onClick={() => { send({ t: 'setup', mode, layout: L.id, exp: exp && mode === 'equipas', map }); onClose(); }}>Aplicar</button></>} two>
       <div className="opts">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className="opt" aria-pressed={mode === m} onClick={() => { setMode(m); setLayout(MODES[m].layouts[0].id); }}><ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b></span></button>)}</div>
       <div className="seg wrap">{MODES[mode].layouts.map(l => <button key={l.id} aria-pressed={L.id === l.id} onClick={() => setLayout(l.id)}>{l.label}</button>)}</div>
+      <MapPicker value={map} onChange={setMapKind} />
       {mode === 'equipas' && <Toggle label="Expansão Sangue Novo" hint="" on={exp} onChange={setExp} />}
     </Sheet>
   );

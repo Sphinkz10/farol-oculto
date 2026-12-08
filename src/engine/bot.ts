@@ -1,7 +1,9 @@
 // Bot de utilidade. Decide só a partir da View do seu assento (nunca vê o Farol nem as ordens do rival).
-import { Faction, RULES, SYSTEMS, REGIONS } from '../data/regras';
+import { Faction, RULES, REGIONS } from '../data/regras';
+import { topo } from '../data/mapas';
+const M = (v: View) => topo(v);
 import {
-  View, Action, ADJ, DIST, LEAD, MIS, FAROL_OPTIONS, leadersOf, reserve, missionsOf, poolOf, missionTargets, moveSources, activationTargets, opposers,
+  View, Action, LEAD, MIS, leadersOf, reserve, missionsOf, poolOf, missionTargets, moveSources, activationTargets, opposers,
 } from './game';
 
 export type Difficulty = 'cadete' | 'veterano';
@@ -11,20 +13,20 @@ function mkRng(seed: number) { let t = seed >>> 0; return () => { t = (t + 0x6d2
 
 /** Crença da Hegemonia sobre a localização do Farol, só a partir da informação observável. */
 export function belief(v: View): Record<string, number> {
-  const w: Record<string, number> = {}; for (const id of FAROL_OPTIONS) w[id] = 1;
-  if (v.farol) { for (const id of FAROL_OPTIONS) w[id] = id === v.farol ? 1 : 0; return w; }
+  const w: Record<string, number> = {}; for (const id of M(v).farolOptions) w[id] = 1;
+  if (v.farol) { for (const id of M(v).farolOptions) w[id] = id === v.farol ? 1 : 0; return w; }
   const despisteRounds = new Set(v.log.filter(e => e.kind === 'efeito' && e.text.includes('baralhou')).map(e => e.round));
   const moved = Math.max(-1, ...v.intel.filter(i => i.kind === 'mudanca').map(i => i.round));
   for (const i of v.intel.filter(i => i.kind === 'sonda' || i.round >= moved && i.kind !== 'mudanca')) {
     if (i.kind === 'sonda' && i.system) w[i.system] = 0;
-    if (i.kind === 'varrimento' && i.systems) for (const id of FAROL_OPTIONS) { const inA = i.systems.includes(id); if (inA !== i.hit) w[id] = 0; }
-    if (i.kind === 'rastro' && i.systems) for (const id of FAROL_OPTIONS) if (!i.systems.includes(id) || id === i.system) w[id] = 0;
+    if (i.kind === 'varrimento' && i.systems) for (const id of M(v).farolOptions) { const inA = i.systems.includes(id); if (inA !== i.hit) w[id] = 0; }
+    if (i.kind === 'rastro' && i.systems) for (const id of M(v).farolOptions) if (!i.systems.includes(id) || id === i.system) w[id] = 0;
     if (i.kind === 'sinal' && i.region && !despisteRounds.has(i.round + 1) && !despisteRounds.has(i.round))
-      for (const id of FAROL_OPTIONS) if (SYSTEMS.find(s => s.id === id)!.region === i.region) w[id] *= 4;
+      for (const id of M(v).farolOptions) if (M(v).systems.find(s => s.id === id)!.region === i.region) w[id] *= 4;
   }
-  for (const id of FAROL_OPTIONS) if (v.ships[id].heg > 0) w[id] = 0;
+  for (const id of M(v).farolOptions) if (v.ships[id].heg > 0) w[id] = 0;
   const sum = Object.values(w).reduce((a, b) => a + b, 0);
-  if (sum === 0) { for (const id of FAROL_OPTIONS) w[id] = v.ships[id].heg > 0 ? 0 : 1; }
+  if (sum === 0) { for (const id of M(v).farolOptions) w[id] = v.ships[id].heg > 0 ? 0 : 1; }
   const t = Object.values(w).reduce((a, b) => a + b, 0) || 1;
   for (const id in w) w[id] /= t;
   return w;
@@ -48,7 +50,7 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Ac
     return { type: 'draft', faction: me, leaders: pick.map(l => l.id) };
   }
   if (v.phase === 'farol' && me === 'liga') {
-    const opts = FAROL_OPTIONS.map(id => ({ a: id, s: DIST.coroa[id] * 1.2 + r() * 3 }));
+    const opts = M(v).farolOptions.map(id => ({ a: id, s: M(v).dist.coroa[id] * 1.2 + r() * 3 }));
     return { type: 'placeFarol', system: pick(opts)! };
   }
 
@@ -60,7 +62,7 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Ac
     const m = v.pending.mission; let want = 0.5;
     if (me === 'heg') want = m === 'propaganda' || m === 'sabotagem' ? 1 : m === 'despiste' ? 0.4 : 0.5;
     else {
-      const area = v.pending.target ? [v.pending.target, ...ADJ[v.pending.target]] : [];
+      const area = v.pending.target ? [v.pending.target, ...M(v).adjAll[v.pending.target]] : [];
       want = m === 'varrimento' ? (v.farol && area.includes(v.farol) ? 1 : 0.15) : m === 'repressao' ? (v.hope > 0 ? 0.8 : 0.2) : 0.5;
     }
     return { type: 'oppose', faction: me, leader: r() < want ? opp.id : null };
@@ -97,10 +99,10 @@ function plan(v: View, r: () => number, diff: Difficulty): Record<string, string
   const free = () => team.filter(l => !Object.values(o).includes(l.id));
   const put = (mid: string, lid?: string) => { if (lid && avail.has(mid) && !o[mid]) o[mid] = lid; };
   if (me === 'liga') {
-    const threat = v.farol ? SYSTEMS.some(s => v.ships[s.id].heg > 0 && DIST[v.farol!][s.id] <= 2) : false;
+    const threat = v.farol ? M(v).systems.some(s => v.ships[s.id].heg > 0 && M(v).dist[v.farol!][s.id] <= 2) : false;
     if (threat && avail.has('mudanca') && missionTargets(v, MIS.mudanca).length) put('mudanca', 'nadia');
     put('propaganda', free()[0]?.intriga ? free()[0].id : undefined);
-    const loyal = SYSTEMS.filter(x => v.loyalty[x.id] === 'liga').length;
+    const loyal = M(v).systems.filter(x => v.loyalty[x.id] === 'liga').length;
     if (avail.has('contrabando') && loyal >= 5) put('contrabando', free().filter(l => l.intriga > 0).sort((a, b) => a.intriga - b.intriga)[0]?.id);
     else put('sabotagem', free().find(l => l.intriga > 0)?.id);
     if (diff === 'cadete' && r() < 0.3) delete o.sabotagem;
@@ -129,15 +131,15 @@ function plan(v: View, r: () => number, diff: Difficulty): Record<string, string
 
 function bestMissionTarget(v: View, mid: string): string | null {
   const ts = missionTargets(v, MIS[mid]); if (!ts.length) return null;
-  const nearestHeg = (id: string) => Math.min(99, ...SYSTEMS.filter(s => v.ships[s.id].heg > 0).map(s => DIST[id][s.id]));
+  const nearestHeg = (id: string) => Math.min(99, ...M(v).systems.filter(s => v.ships[s.id].heg > 0).map(s => M(v).dist[id][s.id]));
   const score = (id: string): number => {
     switch (mid) {
-      case 'propaganda': return SYSTEMS.find(s => s.id === id)!.pop * 2 + nearestHeg(id);
-      case 'sabotagem': return -v.ships[id].heg + (v.farol ? 4 - DIST[v.farol][id] : 0);
-      case 'repressao': return SYSTEMS.find(s => s.id === id)!.pop + (v.loyalty[id] === 'liga' ? 2 : 0);
-      case 'mudanca': return nearestHeg(id) * 2 + (SYSTEMS.find(s => s.id === id)!.pop);
-      case 'bloqueio': { const b = belief(v); return [id, ...ADJ[id]].reduce((a, x) => a + (b[x] ?? 0), 0) + (v.ships[id].liga > 0 ? 0.5 : 0); }
-      case 'varrimento': { const b = belief(v); const mass = [id, ...ADJ[id]].reduce((a, x) => a + (b[x] ?? 0), 0); return -Math.abs(mass - 0.5) + (mass > 0.9 ? -0.5 : 0); }
+      case 'propaganda': return M(v).systems.find(s => s.id === id)!.pop * 2 + nearestHeg(id);
+      case 'sabotagem': return -v.ships[id].heg + (v.farol ? 4 - M(v).dist[v.farol][id] : 0);
+      case 'repressao': return M(v).systems.find(s => s.id === id)!.pop + (v.loyalty[id] === 'liga' ? 2 : 0);
+      case 'mudanca': return nearestHeg(id) * 2 + (M(v).systems.find(s => s.id === id)!.pop);
+      case 'bloqueio': { const b = belief(v); return [id, ...M(v).adj[id]].reduce((a, x) => a + (b[x] ?? 0), 0) + (v.ships[id].liga > 0 ? 0.5 : 0); }
+      case 'varrimento': { const b = belief(v); const mass = [id, ...M(v).adjAll[id]].reduce((a, x) => a + (b[x] ?? 0), 0); return -Math.abs(mass - 0.5) + (mass > 0.9 ? -0.5 : 0); }
       default: return 0;
     }
   };
@@ -146,7 +148,7 @@ function bestMissionTarget(v: View, mid: string): string | null {
 
 function scoreHegMove(v: View, t: string, src: string): number {
   const b = belief(v); const n = v.ships[src].heg; let s = 0;
-  for (const [c, w] of Object.entries(b)) s += w * (DIST[src][c] - DIST[t][c]) * 1.6;
+  for (const [c, w] of Object.entries(b)) s += w * (M(v).dist[src][c] - M(v).dist[t][c]) * 1.6;
   s += (b[t] ?? 0) * 8;
   const liga = v.ships[t].liga;
   if (liga > 0) s += n > liga + 1 ? 2 + liga : -3;
@@ -159,10 +161,10 @@ function scoreHegMove(v: View, t: string, src: string): number {
 
 function scoreLigaMove(v: View, t: string, src: string): number {
   const n = v.ships[src].liga; const heg = v.ships[t].heg; const f = v.farol; let s = 0;
-  if (f && t === f) { const threat = ADJ[f].some(x => v.ships[x].heg > 0); s += threat ? 3 : -1; }
+  if (f && t === f) { const threat = M(v).adj[f].some(x => v.ships[x].heg > 0); s += threat ? 3 : -1; }
   if (heg > 0) s += n >= heg + 2 ? 2.5 + heg * 0.5 : -4;
   if (f && src === f) s -= 1.5; // sair do Farol deixa rasto
-  if (f && heg === 0 && t !== f) s += (DIST[f][src] - DIST[f][t]) * 0.3 - 0.6;
+  if (f && heg === 0 && t !== f) s += (M(v).dist[f][src] - M(v).dist[f][t]) * 0.3 - 0.6;
   return s;
 }
 

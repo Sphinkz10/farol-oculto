@@ -1,4 +1,6 @@
 // Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
+import { MapThumb } from './MapThumb';
+import { MAP_KINDS } from '../data/mapas';
 import React, { useState } from 'react';
 import { MODES, Mode } from '../engine/modes';
 import { TEAMS } from '../engine/contratos';
@@ -89,6 +91,11 @@ const LESSONS: { id: string; title: string; line: string; mode?: Mode; body: Rea
     <p>Antes de começar, cada fação escolhe 3 dos seus 5 líderes. Há 4 líderes novos e 6 missões novas.</p>
     <div className="cast">{LEADERS.filter(l => l.exp).map(l => <div key={l.id} className="cast-card"><PortraitArt id={l.id} size={64} /><b>{l.name.split(' ')[0]}</b><span>{l.ability}</span></div>)}</div>
     <p className="note">Com a expansão a Liga precisa de 7 de Esperança, a Hegemonia começa com mais 2 naves e lança 3 sondas por ronda.</p>
+  </> },
+  { id: 'mapas', title: 'Mapas', line: 'Galáxia nova, Nebulosa ou Clássico.', body: <>
+    <div className="cast">{MAP_KINDS.map(k => <div key={k.id} className="cast-card"><MapThumb kind={k.id} /><b>{k.name}</b><span>{k.line}</span></div>)}</div>
+    <p>A capital, as bases e as partidas da Liga têm sempre o mesmo papel. Mudam as posições, as rotas e os nomes, e cada Galáxia nova é feita para ser tão justa como o Clássico.</p>
+    <p className="note">Na Nebulosa Partida as rotas a tracejado roxo atravessam a nebulosa. No início de cada ronda a tempestade fecha algumas (ficam vermelhas, com um raio) e abre outras.</p>
   </> },
   { id: 'dados', title: 'Dados e combate', line: 'Como se lê cada lançamento.', body: <>
     <div className="list">

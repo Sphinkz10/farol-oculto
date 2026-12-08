@@ -57,7 +57,7 @@ def step(pg, k=0, shots=None, prefix=None):
     if ids and pg.locator('.actions .btn', has_text='Escolhe um sistema').count() and k % 3 == 0:
         pg.locator(f'[data-sys={ids[-1]}]').focus(); pg.keyboard.press('Enter'); return True
     if pg.get_by_role('button', name='Esconder em').count() == 0 and pg.locator('h2', has_text='Esconde o Farol').count():
-        pg.locator('[data-sys=rocha]').focus(); pg.keyboard.press('Enter'); pg.wait_for_timeout(100); return click(pg, 'Esconder em Rocha Calma')
+        pg.locator('[data-sys=rocha]').focus(); pg.keyboard.press('Enter'); pg.wait_for_timeout(100); return click(pg, 'Esconder em')
     if click(pg, 'Passar'): return True
     return False
 

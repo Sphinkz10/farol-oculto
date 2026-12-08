@@ -3,10 +3,11 @@
 import { Faction, other, LEADERS } from '../data/regras';
 import { GameState, Action, View, newGame, apply, viewFor, leadersOf } from './game';
 import { decide, Difficulty } from './bot';
+import { MapKind, mapFor } from '../data/mapas';
 import { CState, CAction, CView, newContracts, applyC, viewC, botC, TEAMS } from './contratos';
 
 export type Mode = 'equipas' | 'guerra' | 'livre';
-export const RULES_VERSION = '2026.12.08-2';
+export const RULES_VERSION = '2026.12.08-3';
 export interface Seat { name: string; bot: boolean; team: string }
 export interface Layout { id: string; label: string; teams: string[] } // uma entrada por lugar
 
@@ -39,7 +40,7 @@ export const MODES: Record<Mode, { name: string; line: string; win: string; layo
 };
 
 export interface Match {
-  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; exp?: boolean;
+  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; exp?: boolean; map?: MapKind;
   farol?: GameState; owners?: Record<string, number>; partial?: Record<number, Record<string, string>>;
   rotas?: CState;
 }
@@ -64,10 +65,11 @@ function owners(seats: Seat[], roster?: Record<Faction, string[]>): Record<strin
   return o;
 }
 
-export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean } = {}): Match {
-  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, exp: !!opts.exp && mode === 'equipas' };
-  if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
-  else m.rotas = newContracts(mode, seed, seats.map(s => s.team), seats.map(s => s.name));
+export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind } = {}): Match {
+  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, exp: !!opts.exp && mode === 'equipas', map: opts.map ?? 'classico' };
+  const map = mapFor(m.map, seed);
+  if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp, map }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
+  else m.rotas = newContracts(mode, seed, seats.map(s => s.team), seats.map(s => s.name), map);
   return normalizeBotOwners(m);
 }
 

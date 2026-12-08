@@ -1,6 +1,7 @@
 // Mapa galáctico em camadas: pintura, rotas, planetas, rótulos, peças, áreas de toque.
 import React, { useMemo, useRef, useState, useEffect } from 'react';
-import { SYSTEMS, ROUTES, LEADERS, REGIONS, Faction } from '../data/regras';
+import { LEADERS, REGIONS, Faction, RegionId } from '../data/regras';
+import { topo, routeKey } from '../data/mapas';
 import { View } from '../engine/game';
 import { FarolGlyph } from './art';
 
@@ -42,6 +43,8 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
     const maxX = (W * t.k - W) / 2 + 30, maxY = (H * t.k - H) / 2 + 30;
     return { k: t.k, x: Math.max(-maxX, Math.min(maxX, t.x)), y: Math.max(-maxY, Math.min(maxY, t.y)) };
   }
+  const T = topo(view); const SYSTEMS = T.systems; const map = view.map; const layout = map?.layout ?? 'bandas';
+  const closed = new Set(view.closed ?? []); const stormy = new Set((map?.storm ?? []).map(([a, b]) => routeKey(a, b)));
   function focus(id: string) { const s = SYSTEMS.find(x => x.id === id); if (!s) return; setTf(t => { const k = Math.max(t.k, 1.6); return clampTf({ k, x: (W / 2 - s.x) * k, y: (H / 2 - s.y) * k }); }); }
   const toSvg = (dx: number) => { const el = svgRef.current; if (!el) return dx; const r = el.getBoundingClientRect(); return dx * Math.max(W / r.width, H / r.height); };
 
@@ -63,7 +66,11 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
   };
   const onWheel = (e: React.WheelEvent) => { if (!interactive) return; setTf(t => clampTf({ ...t, k: Math.max(1, Math.min(2.6, t.k * (e.deltaY < 0 ? 1.12 : 1 / 1.12))) })); };
 
-  const routes = useMemo(() => ROUTES.map(([a, b]) => [SYSTEMS.find(s => s.id === a)!, SYSTEMS.find(s => s.id === b)!] as const), []);
+  const routes = useMemo(() => (map?.routes ?? []).map(([a, b]) => [T.sys[a], T.sys[b]] as const), [map?.id]);
+  const labels: [RegionId, number, number, 'start' | 'middle'][] = layout === 'anel'
+    ? [['interior', -6, 478, 'start'], ['media', -6, 495, 'start'], ['orla', -6, 512, 'start']]
+    : layout === 'invertido' ? [['orla', -6, 18, 'start'], ['media', -6, 220, 'start'], ['interior', -6, 512, 'start']]
+    : [['interior', -6, 18, 'start'], ['media', -6, 220, 'start'], ['orla', -6, 512, 'start']];
   const me = view.me;
   const leaderPins: Record<string, string[]> = {};
   for (const l of LEADERS) { const at = view.leaderAt[l.id]; if (at) (leaderPins[at] ??= []).push(l.id); }
@@ -85,20 +92,32 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
         ))}
       </defs>
       <g transform={`translate(${W / 2 + tf.x} ${H / 2 + tf.y}) scale(${tf.k}) translate(${-W / 2} ${-H / 2})`} style={{ transition: drag.current ? 'none' : 'transform .25s ease' }}>
-        {/* pintura: três faixas calmas, uma por região */}
+        {/* pintura: uma zona calma por região */}
         <rect x={-200} y={-200} width={W + 400} height={H + 400} style={{ fill: 'var(--sky1, #12284a)' }} />
-        <rect x={-200} y={202} width={W + 400} height={170} style={{ fill: 'var(--sky2, #163158)' }} />
+        {layout === 'anel' ? <>
+          <ellipse cx={W / 2} cy={280} rx={150 * 0.81} ry={222 * 0.81} style={{ fill: 'var(--sky2, #163158)' }} />
+          <ellipse cx={W / 2} cy={280} rx={150 * 0.53} ry={222 * 0.53} style={{ fill: 'var(--sky1, #12284a)' }} />
+        </> : <rect x={-200} y={202} width={W + 400} height={170} style={{ fill: 'var(--sky2, #163158)' }} />}
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#neb2)" opacity=".5" />
         <ellipse cx={70} cy={120} rx={170} ry={110} style={{ fill: 'var(--neb1, #6b4fa0)' }} opacity=".16" filter="url(#mblur)" />
         <ellipse cx={300} cy={430} rx={180} ry={120} style={{ fill: 'var(--neb2, #c9783f)' }} opacity=".14" filter="url(#mblur)" />
         {STARS.map((st, i) => <circle key={i} cx={st.x} cy={st.y} r={st.s * 0.8} fill="#dfe8ee" opacity={st.o * 0.6} />)}
-        {([['interior', 18], ['media', 220], ['orla', 512]] as const).map(([r, y]) => (
-          <text key={r} x={-6} y={y} fontFamily="Nunito" fontWeight="800" fontSize={11 * ui} fill={signalRegion === r ? '#91E6DD' : '#8fb0c9'}>{REGIONS[r]}{signalRegion === r ? ' · sinal' : ''}</text>
+        {map?.nebula && <g className="nebula">
+          <path d={map.nebula} fill="#8a6fd1" opacity=".32" filter="url(#mblur)" />
+          <path d={map.nebula} fill="#b49cff" opacity=".14" filter="url(#glow)" />
+        </g>}
+        {labels.map(([r, x, y, anchor]) => (
+          <text key={r} x={x} y={y} textAnchor={anchor} fontFamily="Nunito" fontWeight="800" fontSize={11 * ui} fill={signalRegion === r ? '#91E6DD' : '#8fb0c9'}>{REGIONS[r]}{layout === 'anel' ? ({ interior: ' · centro', media: ' · meio', orla: ' · fora' } as Record<string, string>)[r] : ''}{signalRegion === r ? ' · sinal' : ''}</text>
         ))}
         {/* rotas */}
         {routes.map(([a, b]) => {
           const hot = selected && sources && ((a.id === selected && sources.has(b.id)) || (b.id === selected && sources.has(a.id)));
-          return <line key={a.id + b.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#91E6DD' : '#4a6f95'} strokeWidth={hot ? 2.5 : 1.6} strokeLinecap="round" />;
+          const k = routeKey(a.id, b.id);
+          if (closed.has(k)) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; return <g key={k} className="route-closed">
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#c0566a" strokeWidth={1.4} strokeDasharray="3 6" opacity=".55" />
+            <g transform={`translate(${mx} ${my}) scale(${ui})`}><circle r="8" fill="#2a1830" stroke="#c0566a" strokeWidth="1.6" /><path d="M1.5 -5 L-3 1 L0 1 L-1.5 5 L3 -1 L0 -1 Z" fill="#ffcf6a" /></g>
+          </g>; }
+          return <line key={k} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#91E6DD' : stormy.has(k) ? '#b49cff' : '#4a6f95'} strokeWidth={hot ? 2.5 : 1.6} strokeDasharray={stormy.has(k) && !hot ? '6 4' : undefined} strokeLinecap="round" />;
         })}
         {/* sistemas */}
         {SYSTEMS.map(s => {
