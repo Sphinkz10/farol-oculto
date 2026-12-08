@@ -612,5 +612,5 @@ html, body, #root { height: 100dvh; }
 
 .actions.with-undo { grid-template-columns: 62px 1fr 1.7fr; align-items: stretch; }
 .actions.with-undo.one { grid-template-columns: 62px 1fr; }
-.actions .undo { height: auto; min-height: 54px; padding: 4px 2px; flex-direction: column; justify-content: center; gap: 2px; font-size: 10.5px; letter-spacing: .06em; animation: rise .2s ease; }
+.actions .undo { align-self: start; height: 54px; min-height: 0; padding: 4px 2px; flex-direction: column; justify-content: center; gap: 2px; font-size: 10.5px; letter-spacing: .06em; animation: rise .2s ease; }
 .actions .undo .ic { width: 20px; height: 20px; }
