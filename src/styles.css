@@ -514,7 +514,7 @@ html, body, #root { height: 100dvh; }
 .reveal-list .it.liga { box-shadow: inset 3px 0 0 var(--liga); } .reveal-list .it.heg { box-shadow: inset 3px 0 0 var(--heg); }
 .reveal-list .it .k { font: 700 9.5px var(--T); letter-spacing: .12em; text-transform: uppercase; color: var(--mut); width: 70px; flex: none; padding-top: 2px; }
 .end-top { gap: 8px; }
-.undo { position: absolute; right: 12px; bottom: 78px; z-index: 16; display: flex; align-items: center; gap: 6px; border: 0; cursor: pointer; padding: 8px 14px 8px 10px; --c: 8px; clip-path: var(--cut2); background: linear-gradient(180deg, #ffd27a, var(--amber)); color: #1d1203; font: 800 14px var(--H); letter-spacing: .1em; text-transform: uppercase; animation: rise .2s ease, undo 2.2s linear forwards; }
+.undo { position: relative; flex: none; display: flex; align-items: center; gap: 6px; border: 0; cursor: pointer; padding: 8px 14px 8px 10px; --c: 8px; clip-path: var(--cut2); background: linear-gradient(180deg, #ffd27a, var(--amber)); color: #1d1203; font: 800 14px var(--H); letter-spacing: .1em; text-transform: uppercase; animation: rise .2s ease, undo 2.2s linear forwards; }
 .undo .ic { width: 16px; height: 16px; display: grid; }
 @keyframes undo { 0%, 80% { opacity: 1; } 100% { opacity: .2; } }
 .rival-sum { position: absolute; left: 10px; right: 10px; top: calc(118px + env(safe-area-inset-top)); z-index: 15; padding: 10px 12px; --c: 9px; clip-path: var(--cut); background: linear-gradient(90deg, rgba(60,12,22,.98), rgba(16,10,12,.98)); box-shadow: inset 3px 0 0 var(--heg); animation: rise .25s ease; cursor: pointer; }
@@ -609,3 +609,8 @@ html, body, #root { height: 100dvh; }
 .draft-wrap { position: relative; }
 .draft-wrap .draft-card { width: 100%; }
 .draft-info { position: absolute; right: 8px; top: 8px; border: 0; cursor: pointer; padding: 4px 9px; font: 700 10px var(--T); letter-spacing: .12em; text-transform: uppercase; color: var(--holo); background: rgba(0,0,0,.5); --c: 5px; clip-path: var(--cut); }
+
+.actions.with-undo { grid-template-columns: 62px 1fr 1.7fr; align-items: stretch; }
+.actions.with-undo.one { grid-template-columns: 62px 1fr; }
+.actions .undo { height: auto; min-height: 54px; padding: 4px 2px; flex-direction: column; justify-content: center; gap: 2px; font-size: 10.5px; letter-spacing: .06em; animation: rise .2s ease; }
+.actions .undo .ic { width: 20px; height: 20px; }

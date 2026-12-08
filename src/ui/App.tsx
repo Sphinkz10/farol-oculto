@@ -332,8 +332,8 @@ function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch, on
     return () => clearTimeout(t);
   }, [m, paused]);
   return <>
-    <GameFrame recKey={`solo-${m.seed}-${solo.seat}`} sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} camp={CAMPAIGN.find(c => c.id === solo.camp)} onNextCamp={onNextCamp} />
-    {prev && !winnerOf(m) && <button className="undo" onClick={() => { setM(prev); onChange(prev); setPrev(null); sound.select(); }}><span className="ic">{I.back}</span>Desfazer</button>}
+    <GameFrame recKey={`solo-${m.seed}-${solo.seat}`} sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} camp={CAMPAIGN.find(c => c.id === solo.camp)} onNextCamp={onNextCamp}
+      onUndo={prev && !winnerOf(m) ? () => { setM(prev); onChange(prev); setPrev(null); sound.select(); } : undefined} />
   </>;
 }
 
@@ -356,7 +356,7 @@ function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: Pu
   </>;
 }
 
-function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone, recKey, online, camp, onNextCamp }: { camp?: Scenario; onNextCamp?: (sc: Scenario) => void; recKey?: string; online?: boolean; sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
+function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone, recKey, online, camp, onNextCamp, onUndo }: { onUndo?: () => void; camp?: Scenario; onNextCamp?: (sc: Scenario) => void; recKey?: string; online?: boolean; sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
   const [pause, setPause] = useState(false);
   const [toast, setToast] = useState<{ xp: number; feats: string[] } | null>(null);
   useEffect(() => { document.body.className = sv.team === 'heg' ? 'f-heg' : 'f-liga'; }, [sv.team]);
@@ -368,7 +368,7 @@ function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock,
   useEffect(() => { if (!ended || !recKey) return; const r = recordGame(sv, recKey, { online, coach }); if (r) { setToast({ xp: r.xp, feats: r.feats.map(f => f.name) }); const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); } }, [ended]);
   return <>
     {sv.mode === 'equipas'
-      ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} endExtra={endExtra} rematchLabel={camp ? 'Repetir' : undefined} />
+      ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} endExtra={endExtra} rematchLabel={camp ? 'Repetir' : undefined} onUndo={onUndo} />
       : <RotasGame sv={sv} act={act} onPause={() => { setPause(true); onBlock?.(true); }} onRematch={onRematch} onExit={onExit} />}
     {err && !/vez|fase/i.test(err) && <div className="toast-err" role="alert">{err}</div>}
     {toast && <div className="toast" role="status"><span className="led" /><span><b>+{toast.xp} de experiência</b><br /><span>{toast.feats.length ? `Feito pronto: ${toast.feats.join(', ')}` : 'Vê a tua patente em Feitos'}</span></span></div>}

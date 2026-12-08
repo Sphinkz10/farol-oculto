@@ -33,7 +33,7 @@ type Overlay =
   | { k: 'combat'; ev: GameEvent } | { k: 'refresh'; evs: GameEvent[]; round: number } | { k: 'log' } | { k: 'pause' }
   | { k: 'system'; id: string } | { k: 'leader'; id: string } | { k: 'plans' } | { k: 'hint' } | null;
 
-export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone, endExtra, rematchLabel }: { endExtra?: React.ReactNode; rematchLabel?: string; sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
+export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone, endExtra, rematchLabel, onUndo }: { onUndo?: () => void; endExtra?: React.ReactNode; rematchLabel?: string; sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
   const me = sv.team as Faction; const bot = other(me); const view = sv.v; const mine = new Set(sv.myLeaders);
   setMap(view);
   const [sel, setSel] = useState<string | null>(null);
@@ -177,7 +177,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         </div>
       </div>
 
-      <div data-coach="actions" className={`actions ${secondary ? '' : 'one'} ${hintOn ? 'with-hint' : ''}`}>{hintOn && <button className="icon-btn hint-btn" aria-label="Sugestão" onClick={() => setOv({ k: 'hint' })}>?</button>}{secondary}{primary}</div>
+      <div data-coach="actions" className={`actions ${secondary ? '' : 'one'} ${onUndo ? 'with-undo' : hintOn ? 'with-hint' : ''}`}>{onUndo ? <button className="undo" onClick={onUndo} aria-label="Desfazer a última jogada"><span className="ic">{I.back}</span>Desfazer</button> : hintOn && <button className="icon-btn hint-btn" aria-label="Sugestão" onClick={() => setOv({ k: 'hint' })}>?</button>}{secondary}{primary}</div>
 
       {summary && !ov && !coachEl && <div className={`rival-sum ${other(me)}`} onClick={() => setSummary(null)} role="status"><b>{other(me) === 'heg' ? 'A Hegemonia jogou' : 'A Liga jogou'}</b>{summary.map((t, i) => <p key={i}>{t}</p>)}</div>}
       {coachEl}
