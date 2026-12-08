@@ -83,8 +83,8 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
       </defs>
       <g transform={`translate(${W / 2 + tf.x} ${H / 2 + tf.y}) scale(${tf.k}) translate(${-W / 2} ${-H / 2})`} style={{ transition: drag.current ? 'none' : 'transform .25s ease' }}>
         {/* pintura: três faixas calmas, uma por região */}
-        <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="#12284a" />
-        <rect x={-200} y={202} width={W + 400} height={170} fill="#163158" />
+        <rect x={-200} y={-200} width={W + 400} height={H + 400} style={{ fill: 'var(--sky1, #12284a)' }} />
+        <rect x={-200} y={202} width={W + 400} height={170} style={{ fill: 'var(--sky2, #163158)' }} />
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#neb2)" opacity=".5" />
         {STARS.map((st, i) => <circle key={i} cx={st.x} cy={st.y} r={st.s * 0.8} fill="#dfe8ee" opacity={st.o * 0.6} />)}
         {([['interior', 18], ['media', 220], ['orla', 512]] as const).map(([r, y]) => (

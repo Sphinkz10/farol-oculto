@@ -10,9 +10,10 @@ import { Sheet, Toggle, Info } from './kit';
 import { useNet, PubRoom, savedRoom, savedName, rememberName } from './net';
 import { sound } from './sound';
 import { Home, Tab, Story } from './Home';
-import { ModeArt, SkyBg } from './scenes';
+import { ModeArt } from './scenes';
+import { CosmosSky, ThemeId, THEMES } from './cosmos';
 
-type Screen = { k: 'menu' } | { k: 'mode'; friends: boolean } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
+type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
 interface Solo { match: Match; seat: number; settings: Settings; coach?: boolean }
 const SK = 'farol-solo-v2';
 const loadSolo = (): Solo | null => { try { const s = localStorage.getItem(SK); return s ? JSON.parse(s) : null; } catch { return null; } };
@@ -27,6 +28,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(() => loadSolo()?.settings ?? { diff: 'veterano', brief: false, sound: true });
   const net = useNet(hosted);
   const [tab, setTab] = useState<Tab>('inicio');
+  const [theme, setThemeS] = useState<ThemeId>(() => { const q = new URLSearchParams(location.search).get('tema'); if (q && THEMES.some(t => t.id === q)) return q as ThemeId; try { return (localStorage.getItem('farol-theme') as ThemeId) || 'ambar'; } catch { return 'ambar'; } });
+  const setTheme = (t: ThemeId) => { setThemeS(t); try { localStorage.setItem('farol-theme', t); } catch { /* */ } };
   const [tutorialDone, setTutorialDone] = useState(() => { try { return localStorage.getItem('farol-tutorial') === '1'; } catch { return false; } });
   const [storySeen, setStorySeen] = useState(() => { try { return localStorage.getItem('farol-story') === '1'; } catch { return true; } });
   const closeStory = () => { setStorySeen(true); try { localStorage.setItem('farol-story', '1'); } catch { /* */ } };
@@ -52,10 +55,13 @@ export default function App() {
   if (screen.k === 'menu' && !storySeen && !invite) body = <Story onDone={closeStory} onTrain={() => { closeStory(); try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }} />;
   else if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
     settings={settings} setSettings={s => { setSettings(s); if (solo) { const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); } }}
-    onFriends={() => go({ k: 'mode', friends: true })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })}
+    theme={theme} setTheme={setTheme}
+    onFriends={() => go({ k: 'friends' })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })}
     onTraining={() => { try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }}
     onResetTutorial={() => { try { localStorage.removeItem('farol-coach'); localStorage.removeItem('farol-tutorial'); } catch { /* */ } setTutorialDone(false); }}
     version={(import.meta as any).env?.VITE_APP_VERSION ?? 'web'} />;
+  else if (screen.k === 'friends') body = <FriendsHub onBack={() => go({ k: 'menu' })} onCreate={() => go({ k: 'mode', friends: true })} err={net.err} online={net.online}
+    onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); setScreen({ k: 'join', code }); }} />;
   else if (screen.k === 'mode') body = <ModeScreen friends={screen.friends} settings={settings} onBack={() => go({ k: 'menu' })}
     onSolo={startSolo} onCreate={(mode, layout, diff, name) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name }); go({ k: 'room' }); }} />;
   else if (screen.k === 'join') body = <JoinScreen code={screen.code} err={net.gone ? 'Essa sala já não existe. Pede um convite novo.' : net.err} online={net.online} onBack={() => go({ k: 'menu' })}
@@ -70,11 +76,31 @@ export default function App() {
     else body = <RoomScreen room={net.room} err={net.err} online={net.online} send={net.send} onLeave={() => { net.leave(); go({ k: 'menu' }); }} />;
   } else body = <Waiting text="A carregar…" onBack={() => go({ k: 'menu' })} />;
   const menuish = screen.k !== 'solo' && !(screen.k === 'room' && net.room?.status === 'playing');
-  return <div id="app" className={menuish ? 'menuish' : ''}>{menuish && <SkyBg />}{body}</div>;
+  return <div id="app" data-theme={theme} className={menuish ? 'menuish' : ''}>{menuish && <CosmosSky />}{body}</div>;
 }
 
 function Waiting({ text, onBack }: { text: string; onBack: () => void }) {
   return <section className="scr"><div className="end-top"><Lume size={90} className="lume-hero" /><p className="sub">{text}</p></div><button className="btn sec wide" onClick={onBack}>Voltar ao início</button></section>;
+}
+
+// ================= Com amigos: criar ou entrar =================
+function FriendsHub({ onBack, onCreate, onJoin, err, online }: { onBack: () => void; onCreate: () => void; onJoin: (c: string, n: string) => void; err: string | null; online: string }) {
+  const [code, setCode] = useState(''); const [name, setName] = useState(savedName());
+  return (
+    <section className="scr">
+      <div className="bar"><button className="icon-btn" onClick={onBack} aria-label="Voltar">{Icon.back}</button><h2>Com amigos</h2><span /></div>
+      <div className="form hub">
+        <button className="hub-card criar" onClick={onCreate}><span className="big">+</span>Criar sala</button>
+        <div className="console">
+          <div className="c-head"><h3>Entrar com código</h3></div>
+          <input className="inp code" value={code} maxLength={6} autoCapitalize="characters" autoComplete="off" aria-label="Código da sala" onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="ABCDE" />
+          <input className="inp" value={name} maxLength={24} aria-label="O teu nome" onChange={e => setName(e.target.value)} placeholder="O teu nome" />
+          {err && <div className="note" role="alert">{err}</div>}
+          <button className="btn wide" disabled={code.length < 4 || !name.trim() || online !== 'on'} onClick={() => onJoin(code, name.trim())}>Entrar</button>
+        </div>
+      </div>
+    </section>
+  );
 }
 
 // ================= Escolha de modo =================

@@ -6,7 +6,8 @@ import { LEADERS } from '../data/regras';
 import { PortraitArt, TeamEmblem } from './portraits';
 import { Lume } from './art';
 import { Hero } from './hero';
-import { TileArt, StoryArt } from './scenes';
+import { StoryArt } from './scenes';
+import { CosmosHero, CosmosTile, THEMES, ThemeId } from './cosmos';
 import { Sheet, Toggle, Info } from './kit';
 import { Settings } from './FarolGame';
 import { savedName, rememberName } from './net';
@@ -23,9 +24,9 @@ const TabIcon: Record<Tab, React.ReactNode> = {
 };
 const TABS: [Tab, string][] = [['inicio', 'Início'], ['academia', 'Academia'], ['elenco', 'Elenco'], ['opcoes', 'Opções']];
 
-export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version }: {
+export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme }: {
   tab: Tab; setTab: (t: Tab) => void; resume: Resume | null; online: boolean; tutorialDone: boolean; settings: Settings; setSettings: (s: Settings) => void;
-  onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string;
+  onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void;
 }) {
   return (
     <section className="scr home">
@@ -33,7 +34,7 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
         {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} />}
         {tab === 'academia' && <Academia tutorialDone={tutorialDone} onTraining={onTraining} />}
         {tab === 'elenco' && <Elenco />}
-        {tab === 'opcoes' && <Opcoes settings={settings} setSettings={setSettings} onResetTutorial={onResetTutorial} version={version} />}
+        {tab === 'opcoes' && <Opcoes settings={settings} setSettings={setSettings} onResetTutorial={onResetTutorial} version={version} theme={theme} setTheme={setTheme} />}
       </div>
       <nav className="tabbar" aria-label="Navegação principal">
         {TABS.map(([t, label]) => (
@@ -49,18 +50,17 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
 function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining }: { resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void }) {
   return (
     <>
-      <div className="hero-wrap small">
-        <Hero height="100%" />
+      <div className="hero-wrap">
+        <CosmosHero />
         <div className="hero-title"><h1>Farol Oculto</h1></div>
       </div>
       <div className="home-actions">
         {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar ▸</span></button>}
         <div className="tiles">
-          <button className={`tile treino ${tutorialDone ? '' : 'wide'}`} onClick={onTraining}><TileArt kind="treino" /><span>{tutorialDone ? 'Treino' : 'Começa aqui: treino'}</span></button>
-          <button className="tile solo" onClick={onSolo}><TileArt kind="solo" /><span>Jogar a solo</span></button>
-          <button className="tile amigos" onClick={onFriends} disabled={!online}><TileArt kind="amigos" /><span>Com amigos</span></button>
+          <button className="tile solo" onClick={onSolo}><CosmosTile kind="solo" /><span className="cap">Jogar a solo</span></button>
+          <button className="tile amigos" onClick={onFriends} disabled={!online}><CosmosTile kind="amigos" /><span className="cap">Com amigos</span></button>
+          <button className={`tile treino wide`} onClick={onTraining}><CosmosTile kind="treino" /><span className="cap">{tutorialDone ? 'Treino' : 'Primeira vez? Treino guiado'}</span></button>
         </div>
-        <button className="linkish center" onClick={onCode} disabled={!online}>Tenho um código de sala</button>
       </div>
     </>
   );
@@ -150,12 +150,15 @@ function Elenco() {
   );
 }
 
-function Opcoes({ settings, setSettings, onResetTutorial, version }: { settings: Settings; setSettings: (s: Settings) => void; onResetTutorial: () => void; version: string }) {
+function Opcoes({ settings, setSettings, onResetTutorial, version, theme, setTheme }: { settings: Settings; setSettings: (s: Settings) => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void }) {
   const [name, setName] = useState(savedName());
   return (
     <div className="page">
       <h2 className="page-t">Opções</h2>
       <div className="field"><div className="lbl">O teu nome nas salas</div><input className="inp" value={name} maxLength={24} onChange={e => { setName(e.target.value); rememberName(e.target.value); }} placeholder="Comandante" /></div>
+      <div className="field"><div className="lbl">Paleta</div>
+        <div className="themes">{THEMES.map(t => <button key={t.id} className="theme-sw" aria-pressed={theme === t.id} onClick={() => setTheme(t.id)} data-theme={t.id}><i style={{ background: 'linear-gradient(135deg, var(--sky3), var(--neb1) 60%, var(--glow))' }} /><span>{t.name}</span></button>)}</div>
+      </div>
       <div className="field" style={{ display: 'grid', gap: 8 }}>
         <div className="lbl">Jogo</div>
         <Toggle label="Som" hint="Efeitos e ambiente da ponte" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
