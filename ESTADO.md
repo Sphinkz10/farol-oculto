@@ -148,3 +148,10 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Feitos: perfil local com experiência, 10 patentes, 11 feitos com títulos, aviso de experiência no fim da partida, Galáxia da semana.
 - Validado: 38/38 testes, partidas completas pela interface (Clássico, Nebulosa, expansão), duelo online, salas, Feitos.
 - Evidência: evidencia/v13-ecras-*.png
+
+## 2026-12-08 — Instalação: APK Android e app web para iPhone
+- APK: Capacitor 7 compilado no GitHub Actions (.github/workflows/apk.yml) a cada push; o workflow publica public/farol-oculto.apk e public/apk.json no próprio repositório, e o Railway serve-os. Se falhar, o registo vai para o ramo ci-log.
+- A app Android traz o jogo dentro (solo sem internet) e liga-se ao servidor do Railway (VITE_SERVER_ORIGIN) para jogar com amigos.
+- Assinatura: chave própria só para distribuição direta (ci/farol-oculto.keystore, palavra-passe no workflow). Não serve para a Play Store; para lá, criar uma chave de upload guardada como segredo.
+- iPhone/iPad: app web (ícones PNG, meta Apple, manifest); instruções em /instalar. O iOS não permite instalar fora da App Store.
+- Página /instalar com separadores Android / iPhone; botão "Instalar" no Início (quando não está instalada) e nas Opções.

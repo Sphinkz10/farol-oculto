@@ -15,6 +15,7 @@ import { MapThumb } from './MapThumb';
 import { MapKind, MAP_KINDS, parseGalaxyCode, galaxyCode, formatCode, generateMap } from '../data/mapas';
 import { savedGalaxies } from './galaxias';
 import { recordGame } from './perfil';
+import { ORIGIN } from './origin';
 import { I } from './icons';
 import { CosmosSky, ThemeId, THEMES } from './cosmos';
 
@@ -186,7 +187,7 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
   const L = MODES[room.mode].layouts.find(l => l.id === room.layout)!;
   const teams = [...new Set(L.teams)];
   const missing = room.seats.filter(s => !s.bot && (!s.taken || !s.ready));
-  const link = `${location.origin}/s/${room.code}`;
+  const link = `${ORIGIN}/s/${room.code}`;
   const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { setCopied(false); } };
   const label = (t: string) => room.mode === 'livre' ? null : room.mode === 'guerra' ? TEAMS[t].name : t === 'liga' ? 'Liga Livre' : 'Hegemonia';
   return (

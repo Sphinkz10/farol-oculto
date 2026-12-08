@@ -1,0 +1,62 @@
+# Compila o APK Android (Capacitor) e publica-o no site: public/farol-oculto.apk + public/apk.json.
+name: APK Android
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['public/farol-oculto.apk', 'public/apk.json', 'docs/**', 'ESTADO.md', 'evidencia/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: apk, cancel-in-progress: true }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VITE_SERVER_ORIGIN: https://jogo-production-707dda28.up.railway.app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - name: Dependências e site
+        run: |
+          mkdir -p ci-logs
+          npm ci 2>&1 | tee ci-logs/npm.log
+          npx vite build 2>&1 | tee ci-logs/vite.log
+      - name: Projeto Android
+        run: |
+          npx cap add android 2>&1 | tee ci-logs/cap.log
+          npx --yes @capacitor/assets@3 generate --android --assetPath resources --iconBackgroundColor '#07090c' --splashBackgroundColor '#07090c' 2>&1 | tee ci-logs/assets.log
+          npx cap sync android 2>&1 | tee -a ci-logs/cap.log
+      - name: Versão e assinatura
+        run: |
+          G=android/app/build.gradle
+          sed -i "s/versionCode [0-9]*/versionCode ${GITHUB_RUN_NUMBER}/; s/versionName \"[^\"]*\"/versionName \"1.${GITHUB_RUN_NUMBER}\"/" $G
+          cat >> $G <<'GRADLE'
+          android {
+            signingConfigs { farol { storeFile file('../../ci/farol-oculto.keystore'); storePassword 'farol-oculto'; keyAlias 'farol'; keyPassword 'farol-oculto' } }
+            buildTypes { release { signingConfig signingConfigs.farol; minifyEnabled false } }
+          }
+          GRADLE
+      - name: Compilar APK
+        run: |
+          cd android && chmod +x gradlew
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../ci-logs/gradle.log
+      - name: Publicar no site
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk public/farol-oculto.apk
+          SIZE=$(stat -c%s public/farol-oculto.apk)
+          echo "{\"version\":\"1.${GITHUB_RUN_NUMBER}\",\"bytes\":${SIZE},\"date\":\"$(date -u +%Y-%m-%d)\",\"commit\":\"${GITHUB_SHA::7}\"}" > public/apk.json
+          git config user.name "farol-ci"; git config user.email "ci@farol-oculto.invalid"
+          git add public/farol-oculto.apk public/apk.json
+          git commit -m "APK Android 1.${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
+          for i in 1 2 3; do git pull --rebase origin main && git push origin HEAD:main && break; sleep 5; done
+      - name: Guardar registo se falhar
+        if: failure()
+        run: |
+          git config user.name "farol-ci"; git config user.email "ci@farol-oculto.invalid"
+          git checkout --orphan ci-log-tmp && git rm -rf --cached . >/dev/null
+          git add -f ci-logs && git commit -m "Registo do APK ${GITHUB_RUN_NUMBER}" && git push -f origin HEAD:ci-log

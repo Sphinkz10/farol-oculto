@@ -1,6 +1,7 @@
 // Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
 import { MapThumb } from './MapThumb';
 import { I, Ico, IconId } from './icons';
+import { INSTALLED, NATIVE } from './origin';
 import { Hangar } from './hangar';
 import { Feitos } from './Feitos';
 import { loadProfile, levelOf, toClaim } from './perfil';
@@ -69,7 +70,7 @@ function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTra
       <Hangar />
       <div className="home-top">
         <button className="rank-pill" onClick={onProfile}><span className="led" />{p.title ?? L.rank} · nível {L.level}</button>
-        <button className="icon-btn" aria-label="Opções" onClick={onOptions}>{I.cog}</button>
+        <span style={{ display: 'flex', gap: 8 }}>{!INSTALLED && <a className="rank-pill" href="/instalar" style={{ textDecoration: 'none' }}><span className="led c" />Instalar</a>}<button className="icon-btn" aria-label="Opções" onClick={onOptions}>{I.cog}</button></span>
       </div>
       <div className="title-block"><h1>Farol<br />Oculto</h1><div className="sub"><i />Estratégia nas estrelas<i /></div></div>
       <div className="home-stack">
@@ -201,6 +202,7 @@ function Opcoes({ settings, setSettings, onResetTutorial, version, theme, setThe
         <div className="seg" role="group" aria-label="Dificuldade dos bots"><button aria-pressed={settings.diff === 'cadete'} onClick={() => setSettings({ ...settings, diff: 'cadete' })}>Bots cadetes</button><button aria-pressed={settings.diff === 'veterano'} onClick={() => setSettings({ ...settings, diff: 'veterano' })}>Bots veteranos</button></div>
       </div>
       <button className="btn sec wide" onClick={onResetTutorial}>Repetir as dicas da Lume</button>
+      {!NATIVE && <a className="btn wide" href="/instalar" style={{ textDecoration: 'none' }}>Instalar no telemóvel</a>}
       <p className="foot-note">Farol Oculto · versão {version}<br />Arte vetorial original · Saira Condensed e Saira Semi Condensed (SIL Open Font License)</p>
     </div>
   );

@@ -1,3 +1,4 @@
+import { ORIGIN } from './origin';
 // Ligação ao servidor de salas com retoma automática do lugar.
 import { useEffect, useRef, useState } from 'react';
 import type { SeatView } from '../engine/modes';
@@ -26,7 +27,7 @@ export function useNet(enabled: boolean) {
     const connect = () => {
       if (stop) return; setOnline('connecting');
       let s: WebSocket;
-      try { s = new WebSocket(location.origin.replace(/^http/, 'ws') + '/ws'); } catch { setOnline('unavailable'); return; }
+      try { s = new WebSocket(ORIGIN.replace(/^http/, 'ws') + '/ws'); } catch { setOnline('unavailable'); return; }
       ws.current = s;
       s.onopen = () => { tries.current = 0; setOnline('on'); s.send(JSON.stringify({ t: 'hello', token: get(TK), code: get(RK) })); for (const m of queue.current.splice(0)) s.send(JSON.stringify(m)); };
       s.onmessage = e => {

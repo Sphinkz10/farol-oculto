@@ -1,3 +1,4 @@
+import { ORIGIN } from './origin';
 // Galáxias guardadas neste aparelho (só a semente; o mapa volta a ser gerado igual).
 const K = 'farol-galaxias';
 export interface Saved { seed: number; at: number }
@@ -9,4 +10,4 @@ export function toggleGalaxy(seed: number): boolean {
   try { localStorage.setItem(K, JSON.stringify(next)); } catch { /* */ }
   return !has;
 }
-export const galaxyLink = (code: string) => `${location.origin}/?galaxia=${code}`;
+export const galaxyLink = (code: string) => `${ORIGIN}/?galaxia=${code}`;

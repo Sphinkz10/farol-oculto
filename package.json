@@ -13,6 +13,8 @@
     "dev:server": "npm run build:server && node dist-server/index.mjs"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@fontsource/barlow-semi-condensed": "^5.3.1",
     "@fontsource/cinzel": "^5.3.1",
     "@fontsource/cormorant-garamond": "^5.3.1",
@@ -26,6 +28,7 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@types/node": "^22.20.7",
     "@types/pg": "^8.23.1",
     "@types/react": "^18.3.32",

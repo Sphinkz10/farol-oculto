@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07090c">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<title>Instalar o Farol Oculto</title>
+<style>
+@font-face { font-family: SC; font-weight: 800; src: url(/fonts/saira-c-800.woff2) format('woff2'); }
+@font-face { font-family: S; font-weight: 500; src: url(/fonts/saira-500.woff2) format('woff2'); }
+@font-face { font-family: S; font-weight: 700; src: url(/fonts/saira-700.woff2) format('woff2'); }
+:root { --acc: #e3742b; --accL: #ffa25a; --accD: #9c4414; --holo: #5ad2ff; --amber: #ffb547; --hull: #ddd5c3; --tx: #ece6d8; --mut: #9aa1a8; --line: #3a3e45; --c: 10px;
+  --cut: polygon(var(--c) 0, calc(100% - var(--c)) 0, 100% var(--c), 100% calc(100% - var(--c)), calc(100% - var(--c)) 100%, var(--c) 100%, 0 calc(100% - var(--c)), 0 var(--c)); }
+* { box-sizing: border-box; margin: 0; }
+body { background: radial-gradient(120% 60% at 50% 0%, #1a2838, #07090c 70%) fixed; color: var(--tx); font: 500 16px/1.45 S, system-ui, sans-serif; padding: max(20px, env(safe-area-inset-top)) 16px 40px; min-height: 100vh; }
+main { max-width: 460px; margin: 0 auto; display: grid; gap: 14px; }
+h1, h2, .btn, .tab { font-family: SC, 'Arial Narrow', sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.hero { display: flex; align-items: center; gap: 14px; }
+.hero img { width: 72px; height: 72px; clip-path: var(--cut); }
+h1 { font-size: 34px; line-height: .95; background: linear-gradient(180deg, #fffaf0, #d8cdb6 55%, #8e8572); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { font: 700 11px S; letter-spacing: .3em; text-transform: uppercase; color: var(--hull); margin-top: 6px; }
+.plate { clip-path: var(--cut); background: linear-gradient(180deg, #23272d, #15171b); padding: 16px; position: relative; }
+.plate::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: repeating-linear-gradient(-45deg, var(--amber) 0 6px, transparent 6px 12px); opacity: .55; }
+.plate.on { box-shadow: inset 3px 0 0 var(--holo); }
+h2 { font-size: 22px; color: var(--hull); display: flex; align-items: center; gap: 10px; }
+h2 small { font: 700 10px S; letter-spacing: .16em; color: var(--holo); margin-left: auto; }
+.meta { font: 700 11px S; letter-spacing: .14em; text-transform: uppercase; color: var(--mut); margin: 4px 0 12px; }
+ol { padding-left: 0; list-style: none; counter-reset: s; display: grid; gap: 10px; margin-top: 12px; }
+ol li { counter-increment: s; display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; font-size: 15px; }
+ol li::before { content: counter(s); width: 30px; height: 30px; display: grid; place-items: center; font: 800 16px SC; color: #1d0d03; background: linear-gradient(180deg, var(--accL), var(--acc)); clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px); }
+b { color: var(--hull); }
+.btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 58px; padding: 0 18px; text-decoration: none; font-size: 20px; color: #1d0d03; clip-path: polygon(11px 0, 100% 0, 100% calc(100% - 11px), calc(100% - 11px) 100%, 0 100%, 0 11px);
+  background: linear-gradient(180deg, var(--accL), var(--acc) 48%, var(--accD)); box-shadow: inset 0 2px 0 rgba(255,235,210,.55); }
+.btn.sec { background: linear-gradient(180deg, #6a6f78, #3a3e45 50%, #23262b); color: var(--tx); }
+.btn[aria-disabled=true] { filter: grayscale(1) brightness(.6); pointer-events: none; }
+.note { font-size: 13px; color: var(--mut); margin-top: 10px; }
+.ico { display: inline-grid; place-items: center; width: 26px; height: 26px; vertical-align: -7px; color: var(--holo); }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tab { border: 0; min-height: 42px; cursor: pointer; font-size: 15px; color: var(--mut); background: linear-gradient(180deg, #30343b, #1d2025); clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px); }
+.tab[aria-pressed=true] { color: #1d0d03; background: linear-gradient(180deg, var(--accL), var(--acc) 50%, var(--accD)); }
+[hidden] { display: none !important; }
+footer { font-size: 12px; color: #646b73; text-align: center; margin-top: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="hero"><img src="/apple-touch-icon.png" alt=""><div><h1>Farol<br>Oculto</h1><div class="sub">Instalar no telemóvel</div></div></div>
+
+  <div class="tabs" role="group" aria-label="Escolhe o teu telemóvel">
+    <button class="tab" data-os="android" aria-pressed="false">Android</button>
+    <button class="tab" data-os="ios" aria-pressed="false">iPhone e iPad</button>
+  </div>
+
+  <section class="plate" data-panel="android">
+    <h2>Android <small>APK</small></h2>
+    <p class="meta" id="apkmeta">A verificar a versão…</p>
+    <a class="btn" id="apkbtn" href="/farol-oculto.apk" download aria-disabled="true">Descarregar APK</a>
+    <ol>
+      <li><span>Toca em <b>Descarregar APK</b> e abre o ficheiro quando acabar.</span></li>
+      <li><span>Se o Android pedir, permite <b>instalar apps desta origem</b> (Definições → Segurança). Só é preciso da primeira vez.</span></li>
+      <li><span>Toca em <b>Instalar</b>. O Farol Oculto aparece no ecrã principal e as versões novas instalam-se por cima.</span></li>
+    </ol>
+    <p class="note">A app é assinada por nós e não vem da Play Store, por isso o Android pode mostrar um aviso. O jogo a solo funciona sem internet; com amigos precisa de ligação.</p>
+  </section>
+
+  <section class="plate" data-panel="ios">
+    <h2>iPhone e iPad <small>App web</small></h2>
+    <p class="meta">Abre esta página no Safari</p>
+    <ol>
+      <li><span>Toca no botão <b>Partilhar</b> <span class="ico"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3 V15 M7 8 L12 3 L17 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M6 11 H5 V21 H19 V11 H18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></span> na barra do Safari.</span></li>
+      <li><span>Desce e escolhe <b>Adicionar ao ecrã principal</b>.</span></li>
+      <li><span>Toca em <b>Adicionar</b>. O Farol Oculto abre em ecrã inteiro, como uma app, e atualiza-se sozinho.</span></li>
+    </ol>
+    <p class="note" id="iosnote">O iPhone não instala APK nem apps fora da App Store; esta é a forma de o ter no ecrã principal.</p>
+  </section>
+
+  <a class="btn sec" href="/">Jogar já no browser</a>
+  <footer>Farol Oculto · jogo original de estratégia</footer>
+</main>
+<script>
+(function () {
+  var ua = navigator.userAgent;
+  var ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var pick = function (os) {
+    document.querySelectorAll('.tab').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.os === os)); });
+    document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== os; p.classList.toggle('on', p.dataset.panel === os); });
+  };
+  document.querySelectorAll('.tab').forEach(function (b) { b.addEventListener('click', function () { pick(b.dataset.os); }); });
+  pick(ios ? 'ios' : 'android');
+  if (ios && !/Safari/.test(ua) || /CriOS|FxiOS/.test(ua)) document.getElementById('iosnote').textContent = 'Estás noutro browser: abre esta página no Safari para a poderes adicionar ao ecrã principal.';
+  fetch('/apk.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var m = document.getElementById('apkmeta'), b = document.getElementById('apkbtn');
+    if (!j) { m.textContent = 'O APK está a ser compilado. Volta daqui a uns minutos.'; return; }
+    m.textContent = 'Versão ' + j.version + ' · ' + (j.bytes / 1048576).toFixed(1) + ' MB · ' + j.date.split('-').reverse().join('/');
+    b.setAttribute('aria-disabled', 'false');
+  }).catch(function () { document.getElementById('apkmeta').textContent = 'O APK está a ser compilado. Volta daqui a uns minutos.'; });
+})();
+</script>
+</body>
+</html>
