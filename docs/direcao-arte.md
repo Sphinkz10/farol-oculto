@@ -24,3 +24,15 @@
 
 ## Proveniência
 Toda a arte é vetorial, desenhada à mão em SVG neste projeto (`src/ui/art.tsx`, `src/ui/portraits.tsx`, `src/ui/hero.tsx`). Não há imagens geradas por IA nem de terceiros.
+
+## v3 — «ópera espacial» (2026-12-08)
+Substitui as versões anteriores, que o Rui achou infantis.
+- **Materiais:** placas de metal chanfradas (clip-path, nunca cantos redondos), riscas de aviso âmbar no topo dos painéis, ruído de grão por cima de tudo.
+- **Cor:** fundo preto-azulado (#07090c); ferrugem #e3742b para a ação e a Liga; carmim #c2283f para a Hegemonia; holograma #5ad2ff para informação e seleção; âmbar #ffb547 para luzes e avisos. As paletas (Ferrugem, Âmbar, Gelo, Eclipse) só mudam o acento.
+- **Letra:** Saira Condensed (títulos, botões e números, sempre em maiúsculas) e Saira Semi Condensed (texto). SIL OFL.
+- **Ícones:** silhuetas sólidas com recortes (src/ui/icons.tsx), nada de traço fino.
+- **Mapa:** mesa tática holográfica: grelha, anéis de alcance, planetas pintados com atmosfera, hiperfaixas, frotas como naves, retícula âmbar na seleção.
+- **Retratos:** 10 bustos adultos novos, cada um com uma silhueta própria (capacete, chapéu, capuz, óculos de soldador, monóculo, gola de placas, boina, colarinho alto, viseira).
+- **Lume:** passou de coruja a sonda-conselheira de metal com lente de âmbar.
+- **Início:** hangar aberto sobre um planeta, com o caça da Liga; Galáxia da semana; barra de navegação com 5 separadores (Início, Academia, Elenco, Feitos, Opções).
+Tudo original; nenhuma forma, nome ou logótipo de outra saga.

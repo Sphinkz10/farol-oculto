@@ -1,5 +1,10 @@
 // Ecrãs de topo com barra de navegação: Início, Academia, Elenco, Opções.
 import { MapThumb } from './MapThumb';
+import { I, Ico, IconId } from './icons';
+import { Hangar } from './hangar';
+import { Feitos } from './Feitos';
+import { loadProfile, levelOf, toClaim } from './perfil';
+import { galaxyCode, formatCode } from '../data/mapas';
 import { TraitGlyph } from './Ajudas';
 import { RULES, TRAITS, TraitId } from '../data/regras';
 import { MAP_KINDS } from '../data/mapas';
@@ -17,25 +22,22 @@ import { Settings } from './FarolGame';
 import { savedName, rememberName } from './net';
 import { sound } from './sound';
 
-export type Tab = 'inicio' | 'academia' | 'elenco' | 'opcoes';
+export type Tab = 'inicio' | 'academia' | 'elenco' | 'feitos' | 'opcoes';
 export interface Resume { label: string; detail: string; go: () => void }
 
-const TabIcon: Record<Tab, React.ReactNode> = {
-  inicio: <svg viewBox="0 0 24 24"><path d="M4 11 L12 4 L20 11 V20 H14 V14 H10 V20 H4 Z" fill="currentColor" /></svg>,
-  academia: <svg viewBox="0 0 24 24"><path d="M2 9 L12 4 L22 9 L12 14 Z" fill="currentColor" /><path d="M6 11.5 V16 C8 18 16 18 18 16 V11.5" fill="none" stroke="currentColor" strokeWidth="2" /></svg>,
-  elenco: <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5" fill="currentColor" /><path d="M2 20 C2 14 16 14 16 20 Z" fill="currentColor" /><circle cx="17" cy="9" r="2.8" fill="currentColor" opacity=".6" /><path d="M14 15 C18 13 22 15 22 20 H18" fill="currentColor" opacity=".6" /></svg>,
-  opcoes: <svg viewBox="0 0 24 24"><path d="M4 7 H20 M4 17 H20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="9" cy="7" r="2.6" fill="currentColor" /><circle cx="15" cy="17" r="2.6" fill="currentColor" /></svg>,
-};
-const TABS: [Tab, string][] = [['inicio', 'Início'], ['academia', 'Academia'], ['elenco', 'Elenco'], ['opcoes', 'Opções']];
+const TabIcon: Record<Tab, React.ReactNode> = { inicio: I.home, academia: I.book, elenco: I.crew, feitos: I.medal, opcoes: I.cog };
+const TABS: [Tab, string][] = [['inicio', 'Início'], ['academia', 'Academia'], ['elenco', 'Elenco'], ['feitos', 'Feitos'], ['opcoes', 'Opções']];
 
-export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme }: {
+export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme, onWeekly }: {
   tab: Tab; setTab: (t: Tab) => void; resume: Resume | null; online: boolean; tutorialDone: boolean; settings: Settings; setSettings: (s: Settings) => void;
-  onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void;
+  onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void; onWeekly: (seed: number) => void;
 }) {
+  const claimable = toClaim(loadProfile()).length;
   return (
     <section className="scr home">
       <div className="home-body">
-        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} />}
+        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} onWeekly={onWeekly} onProfile={() => setTab('feitos')} onOptions={() => setTab('opcoes')} />}
+        {tab === 'feitos' && <Feitos />}
         {tab === 'academia' && <Academia tutorialDone={tutorialDone} onTraining={onTraining} />}
         {tab === 'elenco' && <Elenco />}
         {tab === 'opcoes' && <Opcoes settings={settings} setSettings={setSettings} onResetTutorial={onResetTutorial} version={version} theme={theme} setTheme={setTheme} />}
@@ -43,7 +45,7 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
       <nav className="tabbar" aria-label="Navegação principal">
         {TABS.map(([t, label]) => (
           <button key={t} className={tab === t ? 'on' : ''} aria-current={tab === t ? 'page' : undefined} onClick={() => { setTab(t); sound.select(); }}>
-            {TabIcon[t]}<span>{label}</span>
+            <span className="ti">{TabIcon[t]}</span>{t === 'feitos' && claimable > 0 && <span className="bdg">{claimable}</span>}<span>{label}</span>
           </button>
         ))}
       </nav>
@@ -51,20 +53,33 @@ export function Home({ tab, setTab, resume, online, tutorialDone, settings, setS
   );
 }
 
-function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining }: { resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void }) {
+/** Semente da Galáxia da semana: igual para todos durante a semana (de segunda a domingo). */
+export function weekly(now = new Date()) {
+  const d = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()));
+  const day = (d.getUTCDay() + 6) % 7; d.setUTCDate(d.getUTCDate() - day);
+  const key = d.toISOString().slice(0, 10); let h = 2166136261;
+  for (const c of key) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return { seed: h >>> 0, daysLeft: 7 - day };
+}
+
+function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining, onWeekly, onProfile, onOptions }: { resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onWeekly: (seed: number) => void; onProfile: () => void; onOptions: () => void }) {
+  const p = loadProfile(); const L = levelOf(p.xp); const w = weekly();
   return (
     <>
-      <div className="hero-wrap">
-        <CosmosHero />
-        <div className="hero-title"><h1>Farol Oculto</h1></div>
+      <Hangar />
+      <div className="home-top">
+        <button className="rank-pill" onClick={onProfile}><span className="led" />{p.title ?? L.rank} · nível {L.level}</button>
+        <button className="icon-btn" aria-label="Opções" onClick={onOptions}>{I.cog}</button>
       </div>
-      <div className="home-actions">
-        {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar ▸</span></button>}
+      <div className="title-block"><h1>Farol<br />Oculto</h1><div className="sub"><i />Estratégia nas estrelas<i /></div></div>
+      <div className="home-stack">
+        {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
+        <button className="week" onClick={() => onWeekly(w.seed)}><span className="led c" /><span><b>Galáxia da semana</b><span>Todos jogam o mesmo mapa · {w.daysLeft === 1 ? 'último dia' : `${w.daysLeft} dias`}</span></span><span className="code">{formatCode(galaxyCode(w.seed))}</span></button>
         <div className="tiles">
-          <button className="tile solo" onClick={onSolo}><CosmosTile kind="solo" /><span className="cap">Jogar a solo</span></button>
-          <button className="tile amigos" onClick={onFriends} disabled={!online}><CosmosTile kind="amigos" /><span className="cap">Com amigos</span></button>
-          <button className={`tile treino wide`} onClick={onTraining}><CosmosTile kind="treino" /><span className="cap">{tutorialDone ? 'Treino' : 'Primeira vez? Treino guiado'}</span></button>
+          <button className="tile amigos" onClick={onFriends} disabled={!online}><span className="ti">{I.crew}</span><span className="k">{online ? 'Salas online' : 'Sem ligação'}</span><span className="cap">Com amigos</span></button>
+          <button className="tile treino" onClick={onTraining}><span className="ti">{I.book}</span><span className="k">{tutorialDone ? 'Guiado' : 'Começa aqui'}</span><span className="cap">Treino</span></button>
         </div>
+        <button className="btn wide play-big" onClick={onSolo}>Jogar<small>contra bots</small></button>
       </div>
     </>
   );
@@ -130,7 +145,7 @@ function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTrain
       <p className="sec-t">Regras ilustradas</p>
       {LESSONS.map(l => (
         <button key={l.id} className="lesson" onClick={() => setOpen(l.id)}>
-          <span className="ic">{l.id === 'sangue' ? <PortraitArt id="nadia" size={36} /> : l.id === 'farol' ? <><TeamEmblem team="liga" size={22} /><TeamEmblem team="heg" size={22} /></> : l.id === 'rotas' ? <><TeamEmblem team="cor" size={22} /><TeamEmblem team="mer" size={22} /></> : <span className="die hit">6</span>}</span>
+          <span className="ic">{l.id === 'sangue' ? <PortraitArt id="nadia" size={36} /> : l.id === 'farol' ? <><TeamEmblem team="liga" size={22} /><TeamEmblem team="heg" size={22} /></> : l.id === 'rotas' ? <><TeamEmblem team="cor" size={22} /><TeamEmblem team="mer" size={22} /></> : <Ico id={({ planos: 'key', mapas: 'star', dados: 'dice' } as Record<string, IconId>)[l.id] ?? 'book'} size={30} style={{ color: 'var(--amber)' }} />}</span>
           <span className="tx"><b>{l.title}</b></span>
         </button>
       ))}
@@ -158,7 +173,7 @@ function Elenco() {
         </div>
       ))}
       <p className="sec-t">Conselheira</p>
-      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b></span><Info title="Lume">Coruja-cartógrafa de latão. Dá as dicas do treino.</Info></div>
+      <div className="lesson static"><Lume size={56} /><span className="tx"><b>Lume</b></span><Info title="Lume">Sonda-conselheira da Liga. Dá as dicas do treino.</Info></div>
       <p className="sec-t">Fações das Rotas de Contrato</p>
       <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span style={{ flex: 1 }}><b>{t.name}</b></span><Info title={t.name}>{t.trait}</Info></div>)}</div>
       {S && <Sheet title={S.name} onClose={() => setSel(null)}>
@@ -177,7 +192,7 @@ function Opcoes({ settings, setSettings, onResetTutorial, version, theme, setThe
       <h2 className="page-t">Opções</h2>
       <div className="field"><div className="lbl">O teu nome nas salas</div><input className="inp" value={name} maxLength={24} onChange={e => { setName(e.target.value); rememberName(e.target.value); }} placeholder="Comandante" /></div>
       <div className="field"><div className="lbl">Paleta</div>
-        <div className="themes">{THEMES.map(t => <button key={t.id} className="theme-sw" aria-pressed={theme === t.id} onClick={() => setTheme(t.id)} data-theme={t.id}><i style={{ background: 'linear-gradient(135deg, var(--sky3), var(--neb1) 60%, var(--glow))' }} /><span>{t.name}</span></button>)}</div>
+        <div className="themes">{THEMES.map(t => <button key={t.id} className="theme-sw" aria-pressed={theme === t.id} onClick={() => setTheme(t.id)} data-theme={t.id}><i style={{ background: `linear-gradient(135deg, #15171b 30%, ${({ ferrugem: '#e3742b', ambar: '#f0a032', gelo: '#3fb3d9', eclipse: '#a46cf0' } as Record<string, string>)[t.id]})` }} /><span>{t.name}</span></button>)}</div>
       </div>
       <div className="field" style={{ display: 'grid', gap: 8 }}>
         <div className="lbl">Jogo</div>
@@ -186,7 +201,7 @@ function Opcoes({ settings, setSettings, onResetTutorial, version, theme, setThe
         <div className="seg" role="group" aria-label="Dificuldade dos bots"><button aria-pressed={settings.diff === 'cadete'} onClick={() => setSettings({ ...settings, diff: 'cadete' })}>Bots cadetes</button><button aria-pressed={settings.diff === 'veterano'} onClick={() => setSettings({ ...settings, diff: 'veterano' })}>Bots veteranos</button></div>
       </div>
       <button className="btn sec wide" onClick={onResetTutorial}>Repetir as dicas da Lume</button>
-      <p className="foot-note">Farol Oculto · versão {version}<br />Arte vetorial original · Lilita One e Nunito (SIL Open Font License)</p>
+      <p className="foot-note">Farol Oculto · versão {version}<br />Arte vetorial original · Saira Condensed e Saira Semi Condensed (SIL Open Font License)</p>
     </div>
   );
 }

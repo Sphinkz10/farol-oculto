@@ -17,7 +17,7 @@ export default function Studies() {
       {(['A', 'B', 'C'] as MapStyle[]).map(st => (
         <div key={st} style={{ width: 360, flex: 'none' }}>
           <div style={{ height: 560 }}><GalaxyMap view={v} selected="cinza" onSelect={() => {}} marks={marks} sources={new Set(['ferrum', 'coroa'])} heat={heat} signalRegion="orla" style={st} interactive={false} /></div>
-          <p style={{ color: '#eef1ee', font: '700 14px Nunito' }}>{notes[st]}</p>
+          <p style={{ color: '#eef1ee', font: '700 14px "Saira Semi Condensed"' }}>{notes[st]}</p>
         </div>
       ))}
     </div>

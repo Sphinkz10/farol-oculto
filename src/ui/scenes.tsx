@@ -1,72 +1,46 @@
-// Cenas ilustradas para menus, modos e a história de abertura. SVG original.
+// Ilustrações v3: diagramas holográficos dos modos e as três cenas da história de abertura.
 import React from 'react';
-import { PortraitArt, TeamEmblem } from './portraits';
-import { Lume } from './art';
 
-const Stars = ({ n = 30, w = 320, h = 200, seed = 3 }: { n?: number; w?: number; h?: number; seed?: number }) => <>{Array.from({ length: n }, (_, i) => <circle key={i} cx={(i * 97 + seed * 31) % w} cy={(i * 53 + seed * 17) % h} r={(i % 3) * 0.4 + 0.5} fill="#fff" opacity={0.35 + (i % 4) * 0.15} />)}</>;
-const Planet = ({ x, y, r, c1, c2, ring }: { x: number; y: number; r: number; c1: string; c2: string; ring?: string }) => {
-  const id = `p${x}${y}${r}`;
-  return <g>
-    <defs><radialGradient id={id} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor={c1} /><stop offset="1" stopColor={c2} /></radialGradient></defs>
-    {ring && <ellipse cx={x} cy={y} rx={r * 1.8} ry={r * 0.45} fill="none" stroke={ring} strokeWidth="3" opacity=".7" transform={`rotate(-15 ${x} ${y})`} />}
-    <circle cx={x} cy={y} r={r} fill={`url(#${id})`} />
-  </g>;
-};
-export const Ship = ({ x, y, rot = 0, c = '#D7773F', edge = '#E8CA99', s = 1 }: { x: number; y: number; rot?: number; c?: string; edge?: string; s?: number }) =>
-  <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`}><path d="M-12 -7 L14 0 L-12 7 L-6 0 Z" fill={c} stroke={edge} strokeWidth="1.6" strokeLinejoin="round" /><path d="M-14 -2 L-20 0 L-14 2" fill="#ffd59a" /></g>;
-const Tower = ({ x, y, s = 1, glow = true }: { x: number; y: number; s?: number; glow?: boolean }) => (
-  <g transform={`translate(${x} ${y}) scale(${s})`}>
-    {glow && <circle r="22" cy="-46" fill="#ffe2a8" opacity=".28" />}
-    <path d="M-9 0 L-6 -38 L6 -38 L9 0 Z" fill="#E8CA99" stroke="#3a2610" strokeWidth="2" />
-    <path d="M-7.5 -14 h15 M-6.8 -26 h13.6" stroke="#D7773F" strokeWidth="4" />
-    <rect x="-8" y="-52" width="16" height="13" rx="2" fill="#ffd59a" stroke="#3a2610" strokeWidth="2" />
-    <path d="M-10 -52 L0 -62 L10 -52 Z" fill="#793641" stroke="#3a2610" strokeWidth="2" />
-  </g>
-);
-
-/** Fundo de céu vivo usado nos ecrãs de menu. */
-export function SkyBg() {
-  return <svg className="sky" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-    <defs>
-      <linearGradient id="sky-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1c3a63" /><stop offset=".55" stopColor="#2a5a7e" /><stop offset="1" stopColor="#3b6f86" /></linearGradient>
-      <radialGradient id="sky-n1" cx=".2" cy=".25" r=".5"><stop offset="0" stopColor="#7d5ab5" stopOpacity=".5" /><stop offset="1" stopColor="#7d5ab5" stopOpacity="0" /></radialGradient>
-      <radialGradient id="sky-n2" cx=".85" cy=".7" r=".5"><stop offset="0" stopColor="#D7773F" stopOpacity=".35" /><stop offset="1" stopColor="#D7773F" stopOpacity="0" /></radialGradient>
-    </defs>
-    <rect width="400" height="800" fill="url(#sky-g)" /><rect width="400" height="800" fill="url(#sky-n1)" /><rect width="400" height="800" fill="url(#sky-n2)" />
-    <Stars n={70} w={400} h={800} seed={7} />
-  </svg>;
+const HOLO = '#5ad2ff';
+function rnd(seed: number) { let t = seed; return () => { t = (t * 1664525 + 1013904223) >>> 0; return t / 4294967296; }; }
+function Stars({ n, w, h, seed = 3 }: { n: number; w: number; h: number; seed?: number }) {
+  const r = rnd(seed); return <g>{Array.from({ length: n }, (_, i) => <circle key={i} cx={r() * w} cy={r() * h} r={r() * 1 + .3} fill="#e9f7ff" opacity={r() * .6 + .2} />)}</g>;
 }
-
-/** Cartões do Início. */
-export function TileArt({ kind }: { kind: 'treino' | 'solo' | 'amigos' }) {
-  if (kind === 'treino') return <svg viewBox="0 0 160 110" aria-hidden="true"><Stars n={12} w={160} h={110} /><Planet x={128} y={26} r={16} c1="#b6e6df" c2="#2f8f86" /><g transform="translate(46 14)"><Lume size={78} /></g><rect x="96" y="62" width="50" height="34" rx="6" fill="#fff6e6" stroke="#3a2610" strokeWidth="2" /><path d="M104 74 h34 M104 82 h26" stroke="#D7773F" strokeWidth="3" strokeLinecap="round" /></svg>;
-  if (kind === 'solo') return <svg viewBox="0 0 160 110" aria-hidden="true"><Stars n={12} w={160} h={110} seed={5} /><Planet x={130} y={30} r={20} c1="#e3a8b0" c2="#793641" ring="#c66b7a" /><Tower x={58} y={100} s={0.9} /><Ship x={112} y={78} rot={200} c="#9a4453" edge="#A5AFB3" /><Ship x={134} y={92} rot={196} c="#9a4453" edge="#A5AFB3" s={0.8} /></svg>;
-  return <svg viewBox="0 0 160 110" aria-hidden="true"><Stars n={12} w={160} h={110} seed={9} />
-    <g transform="translate(14 26)"><PortraitArt id="ilda" size={54} /></g><g transform="translate(54 18)"><PortraitArt id="bento" size={54} /></g><g transform="translate(94 26)"><PortraitArt id="oren" size={54} /></g>
-    <rect x="44" y="82" width="72" height="20" rx="10" fill="#fff6e6" stroke="#3a2610" strokeWidth="2" /><text x="80" y="96" textAnchor="middle" fontFamily="Lilita One" fontSize="12" fill="#3a2610">CÓDIGO</text></svg>;
+/** Nave da fação, vista de cima (a Liga com asas em delta, a Hegemonia em cunha). */
+export function Craft({ x, y, rot = 0, f = 'liga', s = 1, col }: { x: number; y: number; rot?: number; f?: 'liga' | 'heg'; s?: number; col?: string }) {
+  const c = col ?? (f === 'liga' ? '#e3742b' : '#c2283f');
+  const d = f === 'liga' ? 'M-9 0 L6 -5 L11 0 L6 5 Z M-2 -3 L1 -9 L4 -3 Z M-2 3 L1 9 L4 3 Z' : 'M-10 -4 L8 -6 L12 0 L8 6 L-10 4 L-6 0 Z M-4 -5 L0 -10 L4 -6 Z';
+  return <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`}><circle cx={-11} r="3" fill="#ffd49a" opacity=".7" /><path d={d} fill={c} stroke="#05080c" strokeWidth="1" /></g>;
+}
+function Beacon({ x, y, s = 1 }: { x: number; y: number; s?: number }) {
+  return <g transform={`translate(${x} ${y}) scale(${s})`}>
+    <circle cy="-30" r="22" fill="#ffb547" opacity=".22" /><path d="M-6 0 L-4 -26 H4 L6 0 Z" fill="#cfc6b2" stroke="#05080c" strokeWidth="1.2" />
+    <path d="M-5 -12 H5 L5.4 -7 H-5.4 Z" fill="#8e3340" /><rect x="-5" y="-34" width="10" height="8" fill="#ffd49a" stroke="#05080c" strokeWidth="1.2" /><path d="M-6 -34 L0 -40 L6 -34 Z" fill="#2b2e34" />
+    <path d="M6 -31 L70 -46 V-18 Z" fill="#ffd49a" opacity=".12" /></g>;
+}
+function Grid({ w, h }: { w: number; h: number }) {
+  return <g stroke={HOLO} strokeOpacity=".08">{Array.from({ length: Math.ceil(w / 16) }, (_, i) => <path key={'x' + i} d={`M${i * 16} 0 V${h}`} />)}{Array.from({ length: Math.ceil(h / 16) }, (_, i) => <path key={'y' + i} d={`M0 ${i * 16} H${w}`} />)}</g>;
 }
 
 /** Ilustração de cada modo. */
 export function ModeArt({ mode }: { mode: 'equipas' | 'guerra' | 'livre' }) {
-  return <svg viewBox="0 0 160 90" aria-hidden="true">
-    <Stars n={14} w={160} h={90} seed={mode.length} />
+  return <svg viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <rect width="160" height="90" fill="#04090d" /><Grid w={160} h={90} /><Stars n={14} w={160} h={90} seed={mode.length} />
     {mode === 'equipas' && <>
-      <Tower x={44} y={84} s={0.8} />
-      <Ship x={30} y={30} rot={20} /><Ship x={18} y={50} rot={10} s={0.8} />
-      <Ship x={130} y={34} rot={200} c="#9a4453" edge="#A5AFB3" /><Ship x={142} y={58} rot={196} c="#9a4453" edge="#A5AFB3" s={0.8} />
-      <circle cx="112" cy="62" r="18" fill="none" stroke="#91E6DD" strokeWidth="2" strokeDasharray="4 4" />
-      <circle cx="112" cy="62" r="8" fill="none" stroke="#91E6DD" strokeWidth="2" opacity=".7" />
+      <path d="M20 90 C26 70 50 64 70 66 C86 68 96 78 98 90 Z" fill="#1a1d22" stroke="#2b2e34" />
+      <Beacon x={56} y={72} s={.9} />
+      <Craft x={30} y={30} rot={20} /><Craft x={18} y={46} rot={10} s={.8} />
+      <Craft x={136} y={30} rot={200} f="heg" /><Craft x={144} y={54} rot={196} f="heg" s={.8} />
+      <circle cx="116" cy="60" r="16" fill="none" stroke="#ff4d5e" strokeWidth="1.4" strokeDasharray="3 4" /><circle cx="116" cy="60" r="7" fill="none" stroke="#ff4d5e" strokeWidth="1.4" opacity=".7" />
     </>}
     {mode === 'guerra' && <>
-      <Planet x={80} y={48} r={20} c1="#b6e6df" c2="#2f6f6a" />
-      <g transform="translate(18 10)"><TeamEmblem team="liga" size={28} /></g><g transform="translate(114 10)"><TeamEmblem team="heg" size={28} /></g>
-      <g transform="translate(18 54)"><TeamEmblem team="cor" size={28} /></g><g transform="translate(114 54)"><TeamEmblem team="mer" size={28} /></g>
-      <Ship x={56} y={30} rot={30} s={0.7} /><Ship x={104} y={30} rot={150} c="#9a4453" edge="#A5AFB3" s={0.7} /><Ship x={56} y={68} rot={-30} c="#4f7fa8" edge="#c9d8e6" s={0.7} /><Ship x={104} y={68} rot={210} c="#c9a640" edge="#f3e2a8" s={0.7} />
+      <circle cx="80" cy="46" r="15" fill="#2f6f6a" /><circle cx="80" cy="46" r="15" fill="none" stroke={HOLO} strokeOpacity=".6" />
+      <path d="M30 18 L80 46 L130 18 M30 74 L80 46 L130 74" stroke={HOLO} strokeOpacity=".3" strokeDasharray="3 4" />
+      <Craft x={28} y={18} rot={30} /><Craft x={132} y={18} rot={150} f="heg" /><Craft x={28} y={74} rot={-30} col="#3f7fb8" /><Craft x={132} y={74} rot={210} col="#d9a43a" />
     </>}
     {mode === 'livre' && <>
-      <Planet x={80} y={50} r={14} c1="#f3e2a8" c2="#a8824e" />
-      <rect x="74" y="44" width="12" height="10" rx="2" fill="#E8CA99" stroke="#3a2610" strokeWidth="1.5" />
-      {['#D7773F', '#9a4453', '#4f7fa8', '#c9a640', '#5aa36f', '#7d5ab5'].map((c, i) => { const a = i / 6 * Math.PI * 2; return <Ship key={c} x={80 + Math.cos(a) * 46} y={48 + Math.sin(a) * 30} rot={a * 180 / Math.PI + 180} c={c} edge="#fff" s={0.75} />; })}
+      <circle cx="80" cy="46" r="10" fill="#a8824e" /><path d="M74 40 H86 V52 H74 Z" fill="#ffb547" stroke="#05080c" strokeWidth="1.2" />
+      {['#e3742b', '#c2283f', '#3f7fb8', '#d9a43a', '#5aa36f', '#8a5ad0'].map((c, i) => { const a = i / 6 * Math.PI * 2; return <Craft key={c} x={80 + Math.cos(a) * 52} y={46 + Math.sin(a) * 32} rot={a * 180 / Math.PI + 180} col={c} s={.85} />; })}
     </>}
   </svg>;
 }
@@ -74,30 +48,34 @@ export function ModeArt({ mode }: { mode: 'equipas' | 'guerra' | 'livre' }) {
 /** História de abertura em 3 imagens. */
 export function StoryArt({ step }: { step: number }) {
   return <svg viewBox="0 0 320 240" aria-hidden="true" className="story-art">
-    <defs><linearGradient id="st-bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1c3a63" /><stop offset="1" stopColor="#3b6f86" /></linearGradient></defs>
-    <rect width="320" height="240" rx="24" fill="url(#st-bg)" /><Stars n={40} w={320} h={240} seed={step + 2} />
+    <defs>
+      <radialGradient id="st-bg" cx=".5" cy=".35" r=".8"><stop offset="0" stopColor="#14243a" /><stop offset="1" stopColor="#04070b" /></radialGradient>
+      <radialGradient id="st-pl" cx=".3" cy=".3" r=".9"><stop offset="0" stopColor="#f1c27a" /><stop offset=".5" stopColor="#b86a2e" /><stop offset="1" stopColor="#1a0b05" /></radialGradient>
+      <filter id="st-b"><feGaussianBlur stdDeviation="14" /></filter>
+    </defs>
+    <rect width="320" height="240" fill="url(#st-bg)" /><Stars n={60} w={320} h={240} seed={step + 2} />
     {step === 0 && <>
-      <Planet x={70} y={70} r={20} c1="#cfe0ea" c2="#4f7fa8" /><Planet x={250} y={60} r={14} c1="#f3e2a8" c2="#a8824e" /><Planet x={250} y={170} r={22} c1="#b6e6df" c2="#2f6f6a" ring="#91E6DD" />
-      <path d="M96 196 C100 170 130 160 160 162 C192 164 214 178 218 196 C196 214 118 214 96 196 Z" fill="#4b5d6c" stroke="#1d2a36" strokeWidth="2" />
-      <Tower x={158} y={170} s={1.1} />
-      <path d="M40 120 C80 100 120 100 140 110" stroke="#fff" strokeWidth="2" strokeDasharray="4 6" fill="none" opacity=".4" />
-      <g transform="translate(20 168)"><PortraitArt id="mira" size={60} /></g>
+      <ellipse cx="240" cy="70" rx="120" ry="60" fill="#3a2a5a" opacity=".5" filter="url(#st-b)" />
+      <circle cx="262" cy="64" r="40" fill="url(#st-pl)" />
+      <path d="M60 240 C70 190 130 170 180 176 C226 182 250 206 256 240 Z" fill="#14161a" stroke="#2b2e34" />
+      <Beacon x={158} y={186} s={1.6} />
+      <Craft x={60} y={70} rot={12} s={1.4} /><Craft x={36} y={96} rot={8} s={1.1} />
     </>}
     {step === 1 && <>
-      <Planet x={160} y={120} r={30} c1="#cfe0ea" c2="#4f7fa8" />
-      {[50, 80, 110].map(r => <circle key={r} cx="160" cy="120" r={r} fill="none" stroke="#91E6DD" strokeWidth="2" opacity={1.2 - r / 110} strokeDasharray="6 6" />)}
-      <Ship x={60} y={60} rot={30} c="#9a4453" edge="#A5AFB3" s={1.4} /><Ship x={270} y={190} rot={210} c="#9a4453" edge="#A5AFB3" s={1.2} /><Ship x={270} y={50} rot={150} c="#9a4453" edge="#A5AFB3" s={1.1} />
-      <g transform="translate(236 160)"><PortraitArt id="oren" size={64} /></g>
+      <Grid w={320} h={240} />
+      {[40, 72, 104].map(r => <circle key={r} cx="160" cy="124" r={r} fill="none" stroke="#ff4d5e" strokeWidth="1.4" opacity={1.25 - r / 104} strokeDasharray="5 6" />)}
+      <path d="M160 124 L240 60" stroke="#ff4d5e" strokeWidth="2" opacity=".8" /><circle cx="160" cy="124" r="5" fill="#ff4d5e" />
+      <Craft x={60} y={56} rot={30} f="heg" s={1.8} /><Craft x={270} y={192} rot={210} f="heg" s={1.5} /><Craft x={272} y={46} rot={150} f="heg" s={1.4} />
+      <text x="160" y="226" textAnchor="middle" fontFamily="Saira Semi Condensed" fontWeight="700" fontSize="10" letterSpacing="3" fill="#ff8a96">VARRIMENTO · 3 ESCONDERIJOS POSSÍVEIS</text>
     </>}
     {step === 2 && <>
-      <Tower x={88} y={210} s={1.3} />
-      <g transform="translate(150 60)">
-        <rect width="150" height="24" rx="12" fill="#1d2a36" stroke="#fff" strokeOpacity=".3" />
-        {[0, 1, 2, 3, 4, 5].map(i => <rect key={i} x={6 + i * 23.5} y="6" width="19" height="12" rx="4" fill={i < 4 ? '#D7773F' : '#3c5468'} />)}
-      </g>
-      <text x="225" y="104" textAnchor="middle" fontFamily="Lilita One" fontSize="18" fill="#E8CA99">Esperança 4/6</text>
-      <Ship x={190} y={160} rot={-20} s={1.3} /><Ship x={230} y={190} rot={-15} s={1.1} /><Ship x={276} y={150} rot={200} c="#9a4453" edge="#A5AFB3" s={1.2} />
-      <path d="M200 156 L268 150" stroke="#ffd59a" strokeWidth="2" strokeDasharray="3 4" />
+      <path d="M0 240 C40 200 100 190 140 196 L140 240 Z" fill="#14161a" />
+      <Beacon x={70} y={210} s={1.3} />
+      <g transform="translate(150 54)"><path d="M6 0 H156 L162 6 V28 L156 34 H6 L0 28 V6 Z" fill="#0b0d10" stroke="#3a3e45" />
+        {Array.from({ length: 10 }, (_, i) => <rect key={i} x={8 + i * 15} y="10" width="12" height="14" fill={i < 7 ? '#e3742b' : '#23272d'} />)}</g>
+      <text x="231" y="108" textAnchor="middle" fontFamily="Saira Condensed" fontWeight="800" fontSize="16" letterSpacing="2" fill="#ddd5c3">ESPERANÇA 7/10</text>
+      <Craft x={190} y={160} rot={-20} s={1.5} /><Craft x={226} y={188} rot={-15} s={1.2} /><Craft x={286} y={148} rot={200} f="heg" s={1.4} />
+      <path d="M200 156 L272 150" stroke="#ffd59a" strokeWidth="2" strokeDasharray="3 4" />
     </>}
   </svg>;
 }

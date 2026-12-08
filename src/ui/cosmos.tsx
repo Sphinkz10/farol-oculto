@@ -97,9 +97,9 @@ export function CosmosSky() {
 }
 
 export const THEMES = [
-  { id: 'ambar', name: 'Âmbar' },
   { id: 'ferrugem', name: 'Ferrugem' },
-  { id: 'gelo', name: 'Gelo profundo' },
+  { id: 'ambar', name: 'Âmbar' },
+  { id: 'gelo', name: 'Gelo' },
   { id: 'eclipse', name: 'Eclipse' },
 ] as const;
 export type ThemeId = typeof THEMES[number]['id'];

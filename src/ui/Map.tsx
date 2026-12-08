@@ -77,92 +77,91 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
   const leaderPins: Record<string, string[]> = {};
   for (const l of LEADERS) { const at = view.leaderAt[l.id]; if (at) (leaderPins[at] ??= []).push(l.id); }
 
+  const HOLO = '#5ad2ff';
+  const ring = (cx: number, cy: number, r: number) => `M${cx - r} ${cy - r * .55} V${cy - r} H${cx - r * .55} M${cx + r * .55} ${cy - r} H${cx + r} V${cy - r * .55} M${cx + r} ${cy + r * .55} V${cy + r} H${cx + r * .55} M${cx - r * .55} ${cy + r} H${cx - r} V${cy + r * .55}`;
   return (
     <svg ref={svgRef} className="map" viewBox={`-14 4 ${W + 28} ${H - 22}`} preserveAspectRatio="xMidYMid meet"
-      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} aria-label="Mapa galáctico">
+      onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} aria-label="Mesa tática">
       <defs>
-        <radialGradient id="neb1" cx=".25" cy=".35" r=".5"><stop offset="0" stopColor="#3a5f7a" stopOpacity=".55" /><stop offset="1" stopColor="#111820" stopOpacity="0" /></radialGradient>
-        <radialGradient id="neb2" cx=".8" cy=".75" r=".55"><stop offset="0" stopColor="#7a3d3a" stopOpacity=".45" /><stop offset="1" stopColor="#111820" stopOpacity="0" /></radialGradient>
-        <radialGradient id="neb3" cx=".5" cy=".08" r=".45"><stop offset="0" stopColor="#5a2a3a" stopOpacity=".6" /><stop offset="1" stopColor="#111820" stopOpacity="0" /></radialGradient>
-        <filter id="glow"><feGaussianBlur stdDeviation="3" /></filter>
-        <filter id="mblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30" /></filter>
-        <radialGradient id="shade" cx=".3" cy=".25" r=".85"><stop offset=".55" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".55" /></radialGradient>
+        <radialGradient id="tbl" cx=".5" cy=".45" r=".65"><stop offset="0" stopColor="#0f2a3a" /><stop offset="1" stopColor="#03080c" /></radialGradient>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.4" /></filter>
+        <filter id="glow6" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="6" /></filter>
+        <filter id="mblur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="26" /></filter>
+        <radialGradient id="vign" cx=".5" cy=".5" r=".75"><stop offset=".55" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".7" /></radialGradient>
         {SYSTEMS.map(s => (
-          <radialGradient key={s.id} id={`pl-${s.id}`} cx=".35" cy=".3" r=".8">
-            <stop offset="0" stopColor={`hsl(${s.hue} 32% 76%)`} /><stop offset=".55" stopColor={`hsl(${s.hue} 24% 46%)`} /><stop offset="1" stopColor={`hsl(${s.hue} 28% 16%)`} />
-          </radialGradient>
+          <React.Fragment key={s.id}>
+            <radialGradient id={`pl-${s.id}`} cx=".32" cy=".28" r=".85"><stop offset="0" stopColor={`hsl(${s.hue} 45% 78%)`} /><stop offset=".45" stopColor={`hsl(${s.hue} 38% 48%)`} /><stop offset=".85" stopColor={`hsl(${s.hue} 45% 16%)`} /><stop offset="1" stopColor="#020304" /></radialGradient>
+            <clipPath id={`cp-${s.id}`}><circle cx={s.x} cy={s.y} r={(11 + s.pop * 3) * scale} /></clipPath>
+          </React.Fragment>
         ))}
       </defs>
       <g transform={`translate(${W / 2 + tf.x} ${H / 2 + tf.y}) scale(${tf.k}) translate(${-W / 2} ${-H / 2})`} style={{ transition: drag.current ? 'none' : 'transform .25s ease' }}>
-        {/* pintura: uma zona calma por região */}
-        <rect x={-200} y={-200} width={W + 400} height={H + 400} style={{ fill: 'var(--sky1, #12284a)' }} />
-        {layout === 'anel' ? <>
-          <ellipse cx={W / 2} cy={280} rx={150 * 0.81} ry={222 * 0.81} style={{ fill: 'var(--sky2, #163158)' }} />
-          <ellipse cx={W / 2} cy={280} rx={150 * 0.53} ry={222 * 0.53} style={{ fill: 'var(--sky1, #12284a)' }} />
-        </> : <rect x={-200} y={202} width={W + 400} height={170} style={{ fill: 'var(--sky2, #163158)' }} />}
-        <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#neb2)" opacity=".5" />
-        <ellipse cx={70} cy={120} rx={170} ry={110} style={{ fill: 'var(--neb1, #6b4fa0)' }} opacity=".16" filter="url(#mblur)" />
-        <ellipse cx={300} cy={430} rx={180} ry={120} style={{ fill: 'var(--neb2, #c9783f)' }} opacity=".14" filter="url(#mblur)" />
-        {STARS.map((st, i) => <circle key={i} cx={st.x} cy={st.y} r={st.s * 0.8} fill="#dfe8ee" opacity={st.o * 0.6} />)}
+        {/* mesa: fundo, grelha, anéis de alcance e zonas das regiões */}
+        <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#tbl)" />
+        {Array.from({ length: 16 }, (_, i) => <path key={'gx' + i} d={`M${-30 + i * 30} -60 V${H + 60}`} stroke={HOLO} strokeOpacity=".06" />)}
+        {Array.from({ length: 22 }, (_, i) => <path key={'gy' + i} d={`M-60 ${i * 30} H${W + 60}`} stroke={HOLO} strokeOpacity=".06" />)}
+        {layout === 'anel'
+          ? [0.53, 0.81].map(k => <ellipse key={k} cx={W / 2} cy={280} rx={150 * k} ry={222 * k} fill="none" stroke={HOLO} strokeOpacity=".22" strokeDasharray="3 6" />)
+          : <><rect x={-200} y={202} width={W + 400} height={170} fill={HOLO} opacity=".035" /><path d={`M-200 202 H${W + 200} M-200 372 H${W + 200}`} stroke={HOLO} strokeOpacity=".2" strokeDasharray="3 6" /></>}
+        {STARS.map((st, i) => <circle key={i} cx={st.x} cy={st.y} r={st.s * 0.6} fill="#cfefff" opacity={st.o * 0.35} />)}
         {map?.nebula && <g className="nebula">
-          <path d={map.nebula} fill="#8a6fd1" opacity=".32" filter="url(#mblur)" />
-          <path d={map.nebula} fill="#b49cff" opacity=".14" filter="url(#glow)" />
+          <path d={map.nebula} fill="#8a6fd1" opacity=".35" filter="url(#mblur)" />
+          <path d={map.nebula} fill="none" stroke="#b49cff" strokeOpacity=".35" strokeDasharray="2 5" />
         </g>}
         {labels.map(([r, x, y, anchor]) => (
-          <text key={r} x={x} y={y} textAnchor={anchor} fontFamily="Nunito" fontWeight="800" fontSize={11 * ui} fill={signalRegion === r ? '#91E6DD' : '#8fb0c9'}>{REGIONS[r]}{layout === 'anel' ? ({ interior: ' · centro', media: ' · meio', orla: ' · fora' } as Record<string, string>)[r] : ''}{signalRegion === r ? ' · sinal' : ''}</text>
+          <g key={r}>
+            <text x={x} y={y} textAnchor={anchor} fontFamily="Saira Semi Condensed" fontWeight="700" fontSize={9 * ui} letterSpacing="2.2" fill={signalRegion === r ? '#ffb547' : HOLO} opacity={signalRegion === r ? 1 : .6}>{REGIONS[r].toUpperCase()}{layout === 'anel' ? ({ interior: ' · CENTRO', media: ' · MEIO', orla: ' · FORA' } as Record<string, string>)[r] : ''}{signalRegion === r ? ' · SINAL' : ''}</text>
+          </g>
         ))}
-        {/* rotas */}
+        {/* hiperfaixas */}
         {routes.map(([a, b]) => {
           const hot = selected && sources && ((a.id === selected && sources.has(b.id)) || (b.id === selected && sources.has(a.id)));
           const k = routeKey(a.id, b.id);
           if (closed.has(k)) { const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2; return <g key={k} className="route-closed">
-            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#c0566a" strokeWidth={1.4} strokeDasharray="3 6" opacity=".55" />
-            <g transform={`translate(${mx} ${my}) scale(${ui})`}><circle r="8" fill="#2a1830" stroke="#c0566a" strokeWidth="1.6" /><path d="M1.5 -5 L-3 1 L0 1 L-1.5 5 L3 -1 L0 -1 Z" fill="#ffcf6a" /></g>
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#ff4d5e" strokeWidth={1.3} strokeDasharray="3 6" opacity=".6" />
+            <g transform={`translate(${mx} ${my}) scale(${ui})`}><path d="M0 -9 L8 -4.5 V4.5 L0 9 L-8 4.5 V-4.5 Z" fill="#14070a" stroke="#ff4d5e" strokeWidth="1.4" /><path d="M1.5 -5 L-3 1 L0 1 L-1.5 5 L3 -1 L0 -1 Z" fill="#ffb547" /></g>
           </g>; }
-          return <line key={k} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#91E6DD' : stormy.has(k) ? '#b49cff' : '#4a6f95'} strokeWidth={hot ? 2.5 : 1.6} strokeDasharray={stormy.has(k) && !hot ? '6 4' : undefined} strokeLinecap="round" />;
+          const st = stormy.has(k);
+          return <g key={k}>
+            {hot && <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={HOLO} strokeWidth={5} opacity=".5" filter="url(#glow)" />}
+            <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke={hot ? '#d6f6ff' : st ? '#b49cff' : HOLO} strokeWidth={hot ? 2 : 1.2} strokeOpacity={hot ? 1 : st ? .75 : .38} strokeDasharray={st && !hot ? '6 4' : undefined} strokeLinecap="round" />
+          </g>;
         })}
         {/* sistemas */}
         {SYSTEMS.map(s => {
           const r = (11 + s.pop * 3) * scale; const sh = view.ships[s.id]; const loyal = view.loyalty[s.id];
           const isSel = selected === s.id; const marked = marks?.has(s.id); const src = sources?.has(s.id); const elim = eliminated?.has(s.id);
-          const farolHere = view.farol === s.id;
-          const hp = heat?.[s.id] ?? 0;
-          const tokenOff = style === 'C' ? r + 4 : r * 0.75;
+          const farolHere = view.farol === s.id; const hp = heat?.[s.id] ?? 0;
+          const col = loyal === 'liga' ? '#e3742b' : loyal === 'heg' ? '#c2283f' : null;
           return (
             <g key={s.id} data-sys={s.id} role="button" tabIndex={interactive ? 0 : -1} aria-label={`${s.name}, ${REGIONS[s.region]}${view.v2 && traitOf(s.id) ? `, ${traitOf(s.id)}` : ''}${sh.liga ? `, ${sh.liga} naves da Liga` : ''}${sh.heg ? `, ${sh.heg} naves da Hegemonia` : ''}${marked ? ', disponível' : ''}`}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(s.id); } }} style={{ cursor: 'pointer', outline: 'none' }} opacity={elim ? 0.45 : 1}>
-              <circle cx={s.x} cy={s.y} r={Math.max(26, r + 10)} fill="transparent" />
-              {hp > 0.05 && <circle cx={s.x} cy={s.y} r={r + 10} fill="#9a4453" opacity={Math.min(0.4, hp * 1.2)} filter="url(#glow)" />}
-              {isSel ? <circle cx={s.x} cy={s.y} r={r + 7} fill="rgba(145,230,221,.15)" stroke="#91E6DD" strokeWidth="3" />
-                : marked ? <circle cx={s.x} cy={s.y} r={r + 6} fill="none" stroke="#91E6DD" strokeWidth="2" opacity=".85" />
-                : src ? <circle cx={s.x} cy={s.y} r={r + 6} fill="none" stroke="#91E6DD" strokeWidth="1.5" opacity=".5" /> : null}
-              {s.ring && <ellipse cx={s.x} cy={s.y} rx={r * 1.7} ry={r * 0.45} fill="none" stroke={`hsl(${s.hue} 40% 70%)`} strokeWidth="2.2" opacity=".7" transform={`rotate(-18 ${s.x} ${s.y})`} />}
-              <circle cx={s.x} cy={s.y} r={r + 3} fill="none" stroke={`hsl(${s.hue} 70% 70%)`} strokeWidth="3" opacity=".22" />
-              <circle cx={s.x} cy={s.y} r={r} fill={`url(#pl-${s.id})`} stroke="#0b1016" strokeWidth="1.2" />
-              {Array.from({ length: s.bands ?? 1 }, (_, i) => (
-                <path key={i} d={`M${s.x - r * 0.92} ${s.y - r * 0.5 + i * r * 0.45} Q ${s.x} ${s.y - r * 0.28 + i * r * 0.45} ${s.x + r * 0.92} ${s.y - r * 0.5 + i * r * 0.45}`} stroke={`hsl(${s.hue} 45% 30%)`} strokeWidth="1.6" fill="none" opacity=".55" />
-              ))}
-              <circle cx={s.x} cy={s.y} r={r} fill="url(#shade)" />
-              <path d={`M${s.x - r * 0.8} ${s.y - r * 0.45} A ${r} ${r} 0 0 1 ${s.x + r * 0.2} ${s.y - r * 0.95}`} stroke="#fff" strokeOpacity=".45" strokeWidth="1.4" fill="none" strokeLinecap="round" />
-              {s.ring && <path d={`M${s.x - r * 1.62} ${s.y + r * 0.5} Q ${s.x} ${s.y + r * 0.95} ${s.x + r * 1.62} ${s.y - r * 0.55}`} fill="none" stroke={`hsl(${s.hue} 40% 75%)`} strokeWidth="2.2" opacity=".8" />}
-              {/* lealdade */}
-              {loyal && <circle cx={s.x} cy={s.y} r={r + 2.5} fill="none" stroke={loyal === 'liga' ? '#D7773F' : '#9a4453'} strokeWidth="2" />}
-              {elim && <path d={`M${s.x - r * 0.7} ${s.y + r * 0.7} L${s.x + r * 0.7} ${s.y - r * 0.7}`} stroke="#0d1319" strokeWidth="3" strokeLinecap="round" />}
-              {farolHere && <FarolGlyph x={s.x} y={s.y + 1} s={0.8} />}
-              {view.v2 && traitOf(s.id) && <g transform={`translate(${s.x - r * 0.95} ${s.y - r * 0.95}) scale(${ui})`} className="trait-badge" style={{ color: '#E8CA99' }}>
-                <circle r="8.5" fill="#1a2232" stroke="#E8CA99" strokeWidth="1.6" /><g transform="translate(-6 -6)"><TraitGlyph t={traitOf(s.id)!} size={12} /></g>
+              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(s.id); } }} style={{ cursor: 'pointer', outline: 'none' }} opacity={elim ? 0.4 : 1}>
+              <circle cx={s.x} cy={s.y} r={Math.max(26, r + 12)} fill="transparent" />
+              {hp > 0.05 && <circle cx={s.x} cy={s.y} r={r + 12} fill="#ff3b52" opacity={Math.min(0.5, hp * 1.4)} filter="url(#glow6)" />}
+              <circle cx={s.x} cy={s.y} r={r + 5} fill={`hsl(${s.hue} 70% 60%)`} opacity=".16" filter="url(#glow6)" />
+              {s.ring && <ellipse cx={s.x} cy={s.y} rx={r * 1.75} ry={r * 0.42} fill="none" stroke={`hsl(${s.hue} 40% 75%)`} strokeWidth="1.6" opacity=".55" transform={`rotate(-16 ${s.x} ${s.y})`} />}
+              <circle cx={s.x} cy={s.y} r={r} fill={`url(#pl-${s.id})`} />
+              <g clipPath={`url(#cp-${s.id})`} opacity=".38">{Array.from({ length: s.bands ?? 1 }, (_, i) => <path key={i} d={`M${s.x - r} ${s.y - r * .5 + i * r * .42} Q${s.x} ${s.y - r * .3 + i * r * .42 + (i % 2) * 3} ${s.x + r} ${s.y - r * .52 + i * r * .42}`} stroke={`hsl(${s.hue} 30% 22%)`} strokeWidth={1.2 + (i % 2)} fill="none" />)}</g>
+              <path d={`M${s.x - r * .92} ${s.y + r * .25} A${r} ${r} 0 0 0 ${s.x + r * .35} ${s.y + r * .94}`} stroke={`hsl(${s.hue} 80% 82%)`} strokeWidth="1.3" fill="none" opacity=".7" />
+              {s.ring && <path d={`M${s.x - r * 1.62} ${s.y + r * 0.42} Q ${s.x} ${s.y + r * 0.9} ${s.x + r * 1.62} ${s.y - r * 0.5}`} fill="none" stroke={`hsl(${s.hue} 40% 78%)`} strokeWidth="1.8" opacity=".75" />}
+              {col && <circle cx={s.x} cy={s.y} r={r + 4} fill="none" stroke={col} strokeWidth="2.2" strokeDasharray={`${(r + 4) * 1.25} ${(r + 4) * .32}`} />}
+              {src && !isSel && <circle cx={s.x} cy={s.y} r={r + 8} fill="none" stroke={HOLO} strokeWidth="1.4" opacity=".7" />}
+              {marked && !isSel && <circle cx={s.x} cy={s.y} r={r + 8} fill="none" stroke={HOLO} strokeWidth="2" strokeDasharray="4 4" className="mark-spin" style={{ transformOrigin: `${s.x}px ${s.y}px` }} />}
+              {isSel && <><path d={ring(s.x, s.y, r + 11)} stroke="#ffb547" strokeWidth="2.4" fill="none" /><circle cx={s.x} cy={s.y} r={r + 11} fill="#ffb547" opacity=".08" /></>}
+              {elim && <path d={`M${s.x - r} ${s.y + r} L${s.x + r} ${s.y - r}`} stroke="#ff4d5e" strokeWidth="2" strokeLinecap="round" opacity=".8" />}
+              {farolHere && <><circle cx={s.x} cy={s.y} r={r + 10} fill="#ffb547" opacity=".22" filter="url(#glow6)" /><FarolGlyph x={s.x} y={s.y + 1} s={0.8} /></>}
+              {view.v2 && traitOf(s.id) && <g transform={`translate(${s.x} ${s.y - r - 9 * ui}) scale(${ui})`} style={{ color: '#ffb547' }}>
+                <path d="M0 -8.5 L7.4 -4.25 V4.25 L0 8.5 L-7.4 4.25 V-4.25 Z" fill="#05080c" stroke="#ffb547" strokeWidth="1.3" /><g transform="translate(-6 -6)"><TraitGlyph t={traitOf(s.id)!} size={12} /></g>
               </g>}
-              {/* rótulo */}
-              <text x={s.x} y={s.y + r + (style === 'B' ? 16 : 14) * ui} textAnchor="middle" fontFamily="Nunito" fontWeight="800" fontSize={(style === 'B' ? 12.5 : 11.5) * ui} fill="#eef1ee" stroke="#0b1016" strokeWidth="3" paintOrder="stroke">{s.name}</text>
-              {/* peças */}
-              {!tokens && sh.liga > 0 && <ShipChip f="liga" n={sh.liga} x={s.x - r - 4} y={s.y - r * 0.55} k={ui} />}
-              {!tokens && sh.heg > 0 && <ShipChip f="heg" n={sh.heg} x={s.x + r + 4} y={s.y - r * 0.55} k={ui} />}
+              <text x={s.x} y={s.y + r + (style === 'B' ? 15 : 13) * ui} textAnchor="middle" fontFamily="Saira Condensed" fontWeight="700" fontSize={(style === 'B' ? 11.5 : 10.5) * ui} letterSpacing="1" fill={isSel ? '#ffe1b0' : '#e9f7ff'} stroke="#03080c" strokeWidth="3" paintOrder="stroke">{s.name.toUpperCase()}</text>
+              {!tokens && sh.liga > 0 && <Fleet f="liga" n={sh.liga} x={s.x - r - 8} y={s.y - r * 0.6} k={ui} />}
+              {!tokens && sh.heg > 0 && <Fleet f="heg" n={sh.heg} x={s.x + r + 8} y={s.y - r * 0.6} k={ui} />}
               {(tokens?.[s.id] ?? []).map((t, i, all) => {
                 const ang = (-150 + (all.length === 1 ? 0 : i * Math.min(48, 300 / all.length))) * Math.PI / 180;
-                const tx = s.x + Math.cos(ang) * (r + 8 * ui), ty = s.y + Math.sin(ang) * (r + 8 * ui);
+                const tx = s.x + Math.cos(ang) * (r + 9 * ui), ty = s.y + Math.sin(ang) * (r + 9 * ui);
                 return <GenChip key={i} {...t} x={tx} y={ty} k={ui} />;
               })}
-              {cargo?.[s.id] && <g transform={`translate(${s.x + r + 6} ${s.y + r * 0.4}) scale(${ui})`}><rect x="-9" y="-8" width="18" height="16" rx="3" fill="#E8CA99" stroke="#0d1319" strokeWidth="2" /><text y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#3a2610">{cargo[s.id]}</text></g>}
+              {cargo?.[s.id] && <g transform={`translate(${s.x + r + 7} ${s.y + r * 0.45}) scale(${ui})`}><path d="M-9 -5 L-5 -9 H9 V5 L5 9 H-9 Z" fill="#ffb547" stroke="#1d1203" strokeWidth="1.4" /><text y="4" textAnchor="middle" fontFamily="Saira Condensed" fontSize="11" fontWeight="800" fill="#1d1203">{cargo[s.id]}</text></g>}
             </g>
           );
         })}
@@ -170,23 +169,26 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
           const a = SYSTEMS.find(x => x.id === f.from), b = SYSTEMS.find(x => x.id === f.to); if (!a || !b) return null;
           const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
           return <g key={f.id} transform={`translate(${a.x} ${a.y})`}>
-            <line x1={0} y1={0} x2={b.x - a.x} y2={b.y - a.y} stroke={f.color} strokeWidth="2.5" strokeDasharray="4 5" className="trail" />
+            <line x1={0} y1={0} x2={b.x - a.x} y2={b.y - a.y} stroke={f.color} strokeWidth="2" strokeDasharray="3 5" className="trail" />
             <g className="fly" style={{ ['--dx' as any]: `${b.x - a.x}px`, ['--dy' as any]: `${b.y - a.y}px` }}>
-              <g transform={`rotate(${ang})`}><path d="M-11 -6 L12 0 L-11 6 L-6 0 Z" fill={f.color} stroke="#fff" strokeWidth="1.4" /><circle cx={-12} r="2.4" fill="#ffd59a" /></g>
+              <g transform={`rotate(${ang})`}><circle cx={-12} r="5" fill="#ffd49a" opacity=".6" filter="url(#glow)" /><path d="M-10 -6 L12 0 L-10 6 L-6 0 Z" fill={f.color} stroke="#05080c" strokeWidth="1.2" /></g>
             </g>
           </g>;
         })}
+        <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#vign)" pointerEvents="none" />
       </g>
     </svg>
   );
 }
 
-function ShipChip({ f, n, x, y, k = 1 }: { f: Faction; n: number; x: number; y: number; k?: number }) {
+/** Frota: uma nave da fação e o número de naves numa placa. */
+function Fleet({ f, n, x, y, k = 1 }: { f: Faction; n: number; x: number; y: number; k?: number }) {
+  const col = f === 'liga' ? '#e3742b' : '#c2283f', dark = f === 'liga' ? '#5a2408' : '#3a0610';
+  const shape = f === 'liga' ? 'M-9 0 L6 -5 L11 0 L6 5 Z M-2 -3 L1 -9 L4 -3 Z M-2 3 L1 9 L4 3 Z' : 'M-10 -4 L8 -6 L12 0 L8 6 L-10 4 L-6 0 Z M-4 -5 L0 -10 L4 -6 Z';
   return (
     <g transform={`translate(${x} ${y}) scale(${k})`}>
-      {f === 'liga' ? <circle r="8.5" fill="#D7773F" stroke="#0d1319" strokeWidth="2" />
-        : <path d="M0 -10 L10 0 L0 10 L-10 0 Z" fill="#9a4453" stroke="#0d1319" strokeWidth="2" />}
-      <text y="3.8" textAnchor="middle" fontFamily="Nunito" fontSize="11" fontWeight="900" fill="#fff">{n}</text>
+      <g transform={f === 'heg' ? 'scale(-1 1)' : undefined}><circle cx={-10} r="2.4" fill="#ffd49a" filter="url(#glow)" /><path d={shape} fill={col} stroke={dark} strokeWidth="1" /></g>
+      <g transform={`translate(${f === 'liga' ? -2 : 2} 11)`}><path d="M-8 -6 L-5 -9 H8 V3 L5 6 H-8 Z" fill="#05080c" stroke={col} strokeWidth="1.2" /><text y="1.6" textAnchor="middle" fontFamily="Saira Condensed" fontSize="10.5" fontWeight="800" fill="#fff">{n}</text></g>
     </g>
   );
 }
@@ -194,8 +196,8 @@ function ShipChip({ f, n, x, y, k = 1 }: { f: Faction; n: number; x: number; y: 
 function GenChip({ color, shape, n, ring, x, y, k = 1 }: { color: string; shape: 'circle' | 'diamond'; n: number; ring?: boolean; x: number; y: number; k?: number }) {
   return (
     <g transform={`translate(${x} ${y}) scale(${k})`}>
-      {shape === 'circle' ? <circle r="8.5" fill={color} stroke={ring ? '#E8CA99' : '#0d1319'} strokeWidth="2" /> : <path d="M0 -10 L10 0 L0 10 L-10 0 Z" fill={color} stroke={ring ? '#E8CA99' : '#0d1319'} strokeWidth="2" />}
-      <text y="3.8" textAnchor="middle" fontFamily="Nunito" fontSize="11" fontWeight="900" fill="#fff">{n}</text>
+      {shape === 'circle' ? <path d="M-9 -4 L-4 -9 H9 V4 L4 9 H-9 Z" fill={color} stroke={ring ? '#ffb547' : '#05080c'} strokeWidth="1.8" /> : <path d="M0 -10 L10 0 L0 10 L-10 0 Z" fill={color} stroke={ring ? '#ffb547' : '#05080c'} strokeWidth="1.8" />}
+      <text y="3.8" textAnchor="middle" fontFamily="Saira Condensed" fontSize="11" fontWeight="800" fill="#fff">{n}</text>
     </g>
   );
 }

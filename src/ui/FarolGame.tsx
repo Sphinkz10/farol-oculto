@@ -506,7 +506,7 @@ function CombatScene({ c, shown }: { c: NonNullable<GameEvent['combat']>; shown:
     <svg viewBox="0 0 320 130" className="cscene" aria-hidden="true">
       {Array.from({ length: 30 }, (_, i) => <circle key={i} cx={(i * 97) % 320} cy={(i * 41) % 130} r=".8" fill="#fff" opacity=".4" />)}
       <circle cx="160" cy="200" r="110" style={{ fill: 'var(--planet2, #5a3220)' }} opacity=".7" /><circle cx="160" cy="200" r="110" fill="none" style={{ stroke: 'var(--glow, #ffcf8a)' }} strokeWidth="2" opacity=".5" />
-      <text x="160" y="22" textAnchor="middle" fontFamily="Lilita One" fontSize="14" fill="#fff" opacity=".85">Ronda {Math.max(1, shown)}</text>
+      <text x="160" y="22" textAnchor="middle" fontFamily="Saira Condensed" fontSize="14" fill="#fff" opacity=".85">Ronda {Math.max(1, shown)}</text>
       {c.farol && <g transform="translate(290 118)"><path d="M-6 0 L-4 -30 L4 -30 L6 0 Z" fill="#E8CA99" /><circle cy="-34" r="5" fill="#ffd59a" /></g>}
       {side(c.attacker, start.att, lostBefore('attLoss'), last ? last.attLoss : 0, true)}
       {side(def, start.def, lostBefore('defLoss'), last ? last.defLoss : 0, false)}

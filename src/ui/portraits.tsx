@@ -1,211 +1,109 @@
-// Retratos do elenco: miniaturas pintadas, luz quente de cima à esquerda, contraluz ciano à direita.
+// Retratos do elenco, estilo v3: bustos adultos em placa chanfrada, luz de cena quente e contraluz da fação.
+// Cada líder tem uma silhueta própria (capacete, chapéu, capuz, gola, viseira) para se reconhecer pequeno.
 import React from 'react';
 import { LEAD } from '../engine/game';
 
-const INK = '#1d1410';
-const CY = '#91E6DD';
+type F = { skin: string; shade: string; eye?: string; brow?: string; mouth?: 'flat' | 'smirk' | 'stern'; narrow?: boolean; old?: boolean; jaw?: number };
+function face(o: F) {
+  const eye = o.eye ?? '#17110e', brow = o.brow ?? eye, j = o.jaw ?? 0;
+  const ey = o.narrow ? 1.6 : 2.4;
+  const mouth = o.mouth === 'smirk' ? 'M45.5 60.5 C48.5 61.6 52 61.2 55.5 59' : o.mouth === 'stern' ? 'M45 61 H55' : 'M45.5 60.5 C48.5 61.8 51.5 61.8 54.5 60.5';
+  return `<path d="M${36 - j} 34 C${36 - j} 22 ${64 + j} 22 ${64 + j} 34 L${64 + j} 50 C${64 + j} 62 56 70 50 70 C44 70 ${36 - j} 62 ${36 - j} 50 Z" fill="${o.skin}"/>
+<path d="M50 70 C56 70 ${64 + j} 62 ${64 + j} 50 L${64 + j} 36 C60 44 58 56 50 62 Z" fill="${o.shade}" opacity=".55"/>
+<path d="M40.5 46 C42 ${46 - ey} 45 ${46 - ey} 46.5 46 C45 ${46 + ey * .5} 42 ${46 + ey * .5} 40.5 46 Z M53.5 46 C55 ${46 - ey} 58 ${46 - ey} 59.5 46 C58 ${46 + ey * .5} 55 ${46 + ey * .5} 53.5 46 Z" fill="${eye}"/>
+<path d="M39.5 ${o.narrow ? 42.6 : 42} C42 40.5 45 40.5 47 ${o.narrow ? 42.4 : 41.6} M53 ${o.narrow ? 42.4 : 41.6} C55 40.5 58 40.5 60.5 ${o.narrow ? 42.6 : 42}" stroke="${brow}" stroke-width="1.7" fill="none" stroke-linecap="round"/>
+<path d="M50 47 L48.5 55 C49.5 56 51 56 52 55.4" stroke="${o.shade}" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+<path d="${mouth}" stroke="#4a241e" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+${o.old ? `<path d="M41 52 C42 55 43 56 44.5 57 M59 52 C58 55 57 56 55.5 57 M44 38.5 C46 38 48 38 49 38.4" stroke="${o.shade}" stroke-width="1" fill="none" opacity=".8"/>` : ''}`;
+}
+const body = (c: string, c2: string) => `<path d="M14 100 C16 80 30 72 50 72 C70 72 84 80 86 100 Z" fill="${c}"/><path d="M14 100 C16 84 26 76 36 74 L42 100 Z" fill="${c2}"/>`;
 
-type Pal = { skin: [string, string, string]; cloth: [string, string, string]; bg: [string, string] };
-const PAL: Record<string, Pal> = {
-  ilda: { skin: ['#f6c9a3', '#e3a57f', '#b9775a'], cloth: ['#7d8a62', '#5b6b4a', '#3d4a31'], bg: ['#f0a477', '#7a3a14'] },
-  bento: { skin: ['#c98d66', '#a8714f', '#7c4e34'], cloth: ['#8d6646', '#6d4b33', '#4a3121'], bg: ['#eea170', '#6b3010'] },
-  mira: { skin: ['#ecbc95', '#d6a27c', '#a9735a'], cloth: ['#3f7a87', '#2f5f6b', '#1f4048'], bg: ['#f3b58a', '#7a3a14'] },
-  oren: { skin: ['#f6dbc2', '#efc9a8', '#c49a7c'], cloth: ['#55303a', '#3a2228', '#24141a'], bg: ['#c66b7a', '#3a0f18'] },
-  vexa: { skin: ['#dba582', '#c48f6c', '#94634a'], cloth: ['#7d878b', '#5d686d', '#3c4549'], bg: ['#b35b69', '#330c14'] },
-  ines: { skin: ['#a87253', '#8a5a3f', '#5f3a27'], cloth: ['#6a2a36', '#4a1c26', '#2e0f17'], bg: ['#c66b7a', '#3a0f18'] },
-  nadia: { skin: ['#e9c0a0', '#d4a183', '#a8765c'], cloth: ['#3a3f4a', '#262a33', '#15181d'], bg: ['#f0a477', '#5a2a10'] },
-  saul: { skin: ['#9c6a4e', '#80533a', '#5a3826'], cloth: ['#8a6a3a', '#6b5028', '#4a3618'], bg: ['#eea170', '#6b3010'] },
-  tobias: { skin: ['#f3d6bf', '#e2bea2', '#b48f74'], cloth: ['#2a2230', '#1a141f', '#0e0a12'], bg: ['#b35b69', '#2a0a12'] },
-  rhea: { skin: ['#d9a988', '#c08c6c', '#8f624a'], cloth: ['#4a5560', '#343d46', '#20262c'], bg: ['#c66b7a', '#3a0f18'] },
+const RIM: Record<string, string> = { liga: '#ffb067', heg: '#ff6a7e' };
+const BG: Record<string, [string, string]> = {
+  ilda: ['#3a2416', '#120b07'], bento: ['#2c2a1c', '#0d0c08'], mira: ['#16303a', '#071116'], nadia: ['#1c2430', '#07090d'], saul: ['#352816', '#100b05'],
+  oren: ['#2a1218', '#0a0406'], vexa: ['#24262c', '#08090b'], ines: ['#2e1016', '#0b0305'], tobias: ['#1a1418', '#060406'], rhea: ['#1d2228', '#070809'],
 };
 
-function Base({ id, p }: { id: string; p: Pal }) {
-  const [sl, sb, sd] = p.skin; const [cl, cb, cd] = p.cloth;
-  return (
-    <>
-      {/* ombros */}
-      <path d="M14 124 C14 96 34 84 60 84 C86 84 106 96 106 124 Z" fill={cb} stroke={INK} strokeWidth="1.6" />
-      <path d="M14 124 C14 100 28 90 44 87 C34 96 30 110 30 124 Z" fill={cl} opacity=".55" />
-      <path d="M106 124 C106 102 96 92 84 88 C92 98 94 112 92 124 Z" fill={cd} opacity=".6" />
-      <path d="M100 108 C102 113 103 118 104 124" stroke={CY} strokeWidth="1.6" fill="none" opacity=".6" />
-      {/* pescoço */}
-      <path d="M50 70 L50 88 C54 92 66 92 70 88 L70 70 Z" fill={sb} stroke={INK} strokeWidth="1.4" />
-      <path d="M50 78 C56 84 64 84 70 78 L70 72 L50 72 Z" fill={sd} opacity=".6" />
-      {/* orelhas */}
-      <ellipse cx="38.5" cy="56" rx="4.5" ry="7" fill={sb} stroke={INK} strokeWidth="1.3" />
-      <ellipse cx="81.5" cy="56" rx="4.5" ry="7" fill={sd} stroke={INK} strokeWidth="1.3" />
-      {/* cabeça */}
-      <path d="M38 50 C38 30 48 22 60 22 C72 22 82 30 82 50 C82 66 74 78 60 78 C46 78 38 66 38 50 Z" fill={sb} stroke={INK} strokeWidth="1.6" />
-      <path d="M44 38 C48 28 56 25 62 25 C54 30 48 38 46 50 C44 56 44 62 46 68 C40 60 40 46 44 38 Z" fill={sl} opacity=".7" />
-      <path d="M80 48 C80 62 74 74 62 77 C72 70 76 60 76 48 Z" fill={sd} opacity=".55" />
-      <path d="M81 44 C82 52 81 60 78 66" stroke={CY} strokeWidth="1.5" fill="none" opacity=".55" />
-      {/* bochechas e nariz */}
-      <ellipse cx="47" cy="61" rx="5" ry="3" fill="#e47a6a" opacity=".28" />
-      <ellipse cx="73" cy="61" rx="4.5" ry="3" fill="#e47a6a" opacity=".22" />
-      <path d="M61 50 C62 56 64 59 62 61 C60 62 58 61.5 57 61" stroke={sd} strokeWidth="1.8" fill="none" strokeLinecap="round" />
-    </>
-  );
-}
-const Eyes = ({ y = 51, look = 1.2, iris = '#3b2a1e', lid = false }: { y?: number; look?: number; iris?: string; lid?: boolean }) => (
-  <>
-    {[49.5, 70.5].map((x, i) => (
-      <g key={i}>
-        <ellipse cx={x} cy={y} rx="5" ry="3.6" fill="#fffaf2" stroke={INK} strokeWidth="1.1" />
-        <circle cx={x + look} cy={y + 0.3} r="2.5" fill={iris} />
-        <circle cx={x + look - 0.8} cy={y - 0.7} r=".9" fill="#fff" />
-        {lid && <path d={`M${x - 5.2} ${y - 0.6} Q ${x} ${y - 3.2} ${x + 5.2} ${y - 0.6}`} stroke={INK} strokeWidth="2" fill="none" />}
-      </g>
-    ))}
-  </>
-);
-const Brows = ({ y = 44, tilt = 0, color = INK, w = 2.4 }: { y?: number; tilt?: number; color?: string; w?: number }) => (
-  <>
-    <path d={`M44 ${y + tilt} Q 49.5 ${y - 2.5} 55 ${y - tilt * 0.3}`} stroke={color} strokeWidth={w} fill="none" strokeLinecap="round" />
-    <path d={`M65 ${y - tilt * 0.3} Q 70.5 ${y - 2.5} 76 ${y + tilt}`} stroke={color} strokeWidth={w} fill="none" strokeLinecap="round" />
-  </>
-);
-const Mouth = ({ d, fill }: { d: string; fill?: string }) => <path d={d} stroke={INK} strokeWidth="1.6" fill={fill ?? 'none'} strokeLinecap="round" strokeLinejoin="round" />;
-
-const FEATURES: Record<string, React.ReactNode> = {
-  ilda: <>
-    <path d="M30 98 C22 104 16 112 10 122 L26 124 C28 114 34 104 44 96 Z" fill="#D7773F" stroke={INK} strokeWidth="1.4" />
-    <path d="M44 88 C52 96 68 96 76 88 L80 96 C68 104 52 104 40 96 Z" fill="#e8894e" stroke={INK} strokeWidth="1.4" />
-    <path d="M36 44 C34 24 50 14 62 15 C76 16 86 26 84 46 C80 36 74 32 66 31 C58 36 46 38 36 44 Z" fill="#a4421c" stroke={INK} strokeWidth="1.5" />
-    <path d="M44 30 C52 22 64 20 72 24" stroke="#d9683a" strokeWidth="2.5" fill="none" strokeLinecap="round" />
-    <path d="M38 34 L82 34 L80 26 L40 26 Z" fill="#5d686d" stroke={INK} strokeWidth="1.3" />
-    <circle cx="50" cy="30" r="6" fill="#2a3946" stroke={INK} strokeWidth="1.3" /><circle cx="70" cy="30" r="6" fill="#2a3946" stroke={INK} strokeWidth="1.3" />
-    <circle cx="50" cy="30" r="4" fill={CY} /><circle cx="70" cy="30" r="4" fill={CY} /><circle cx="48.5" cy="28.5" r="1.3" fill="#fff" /><circle cx="68.5" cy="28.5" r="1.3" fill="#fff" />
-    <Eyes /><Brows y={44.5} tilt={-1.2} color="#7a2e12" />
-    <Mouth d="M53 67 Q 60 72 67 66" />
-  </>,
-  bento: <>
-    <path d="M44 86 L60 100 L76 86 L82 96 L60 112 L38 96 Z" fill="#c9a640" opacity=".0" />
-    <path d="M46 88 L60 104 L74 88" stroke="#3b2a1e" strokeWidth="2" fill="none" />
-    <path d="M40 66 C42 76 50 82 60 82 C70 82 78 76 80 66 C76 72 70 74 60 74 C50 74 44 72 40 66 Z" fill="#3b2a1e" opacity=".85" />
-    <path d="M10 36 C26 28 94 28 110 36 C100 40 20 40 10 36 Z" fill="#3b2a1e" stroke={INK} strokeWidth="1.5" />
-    <path d="M38 34 C38 14 82 14 82 34 Z" fill="#4e3727" stroke={INK} strokeWidth="1.5" />
-    <rect x="38.5" y="28.5" width="43" height="5" fill="#D7773F" />
-    <path d="M44 20 C50 16 60 15 66 16" stroke="#6b4c37" strokeWidth="2" fill="none" strokeLinecap="round" />
-    <Eyes look={-1} /><Brows y={44} tilt={1} color="#2a1d14" w={3} />
-    <Mouth d="M53 67 Q 60 70 67 67" />
-  </>,
-  mira: <>
-    <path d="M80 44 C90 56 90 76 84 96 C82 104 84 112 88 118 L80 120 C74 110 76 100 78 92 C82 76 80 60 76 50 Z" fill="#2a1d18" stroke={INK} strokeWidth="1.3" />
-    {[72, 84, 96, 108].map(y => <path key={y} d={`M78 ${y} q 4 3 8 0`} stroke="#5a4034" strokeWidth="1.5" fill="none" />)}
-    <path d="M36 50 C32 24 48 16 60 16 C74 16 88 26 84 50 C80 34 70 28 60 28 C50 28 40 34 36 50 Z" fill="#2a1d18" stroke={INK} strokeWidth="1.5" />
-    <path d="M46 24 C54 20 64 20 70 22" stroke="#5a4034" strokeWidth="2" fill="none" strokeLinecap="round" />
-    <Eyes look={0.6} iris="#2f5f6b" />
-    <circle cx="49.5" cy="51" r="7" fill="rgba(232,202,153,.18)" stroke="#b58a3a" strokeWidth="2.2" />
-    <circle cx="70.5" cy="51" r="7" fill="rgba(232,202,153,.18)" stroke="#b58a3a" strokeWidth="2.2" />
-    <path d="M56.5 50 h7" stroke="#b58a3a" strokeWidth="2" />
-    <Brows y={41.5} tilt={0.8} color="#2a1d18" w={2} />
-    <Mouth d="M55 67 Q 60 70 65 67" />
-    <rect x="24" y="100" width="34" height="10" rx="5" fill="#E8CA99" stroke={INK} strokeWidth="1.3" transform="rotate(-18 41 105)" />
-  </>,
-  oren: <>
-    <path d="M42 84 L52 70 L60 84 L68 70 L78 84 L74 98 L60 92 L46 98 Z" fill="#793641" stroke={INK} strokeWidth="1.4" />
-    <path d="M37 46 C35 24 52 16 62 16 C76 16 86 26 83 46 C80 36 76 30 70 28 C62 26 52 27 46 31 C42 35 39 40 37 46 Z" fill="#17171c" stroke={INK} strokeWidth="1.5" />
-    <path d="M46 26 C56 20 70 20 78 26" stroke="#4a4a58" strokeWidth="2.2" fill="none" strokeLinecap="round" />
-    <Eyes lid look={0.8} iris="#4a3a30" />
-    <circle cx="70.5" cy="51" r="7.2" fill="rgba(165,175,179,.22)" stroke="#e3e8ea" strokeWidth="2.4" />
-    <path d="M76 55 C80 62 80 70 76 78" stroke="#d9e0e2" strokeWidth="1.1" fill="none" />
-    <Brows y={43} tilt={-1.8} />
-    <Mouth d="M53 67.5 Q 62 69 67 66" />
-  </>,
-  vexa: <>
-    <path d="M24 100 L36 80 L50 90 L60 84 L70 90 L84 80 L96 100 L84 106 L60 96 L36 106 Z" fill="#A5AFB3" stroke={INK} strokeWidth="1.4" />
-    <path d="M34 92 L46 90 M74 90 L86 92" stroke="#5d686d" strokeWidth="1.5" />
-    <circle cx="40" cy="98" r="1.6" fill="#5d686d" /><circle cx="80" cy="98" r="1.6" fill="#5d686d" />
-    <path d="M39 44 C40 28 50 22 60 22 C70 22 80 28 81 44 C76 34 68 30 60 30 C52 30 44 34 39 44 Z" fill="#b38a6e" opacity=".55" />
-    <path d="M46 40 L54 60" stroke="#8c3a3a" strokeWidth="1.8" strokeLinecap="round" />
-    <Eyes look={0.2} iris="#3a2c26" lid />
-    <Brows y={45} tilt={-2.5} w={3} />
-    <Mouth d="M52 68 L68 68" />
-  </>,
-  ines: <>
-    <path d="M14 104 L36 98 L36 108 L14 112 Z M106 104 L84 98 L84 108 L106 112 Z" fill="#e0b04a" stroke={INK} strokeWidth="1.2" />
-    {[18, 24, 30].map(x => <path key={x} d={`M${x} 112 l -1 6`} stroke="#e0b04a" strokeWidth="2" />)}
-    {[90, 96, 102].map(x => <path key={x} d={`M${x} 112 l 1 6`} stroke="#e0b04a" strokeWidth="2" />)}
-    <path d="M35 58 C30 30 46 20 60 20 C76 20 90 30 85 58 L82 64 C82 46 76 36 60 36 C46 36 38 46 38 64 Z" fill="#141414" stroke={INK} strokeWidth="1.5" />
-    <path d="M34 30 L86 30 L84 18 C74 10 46 10 36 18 Z" fill="#793641" stroke={INK} strokeWidth="1.4" />
-    <rect x="35" y="27" width="50" height="4.5" fill="#e0b04a" />
-    <path d="M30 32 L90 32 L88 36 L32 36 Z" fill="#24141a" />
-    <Eyes look={1.4} iris="#2a1a12" />
-    <Brows y={44} tilt={-0.6} />
-    <Mouth d="M54 67 Q 60 69.5 66 67" />
-  </>,
-  nadia: <>
-    <path d="M30 70 C26 40 40 14 60 14 C80 14 94 40 90 70 C88 84 84 96 82 104 L74 100 C78 86 80 72 80 58 C80 40 72 28 60 28 C48 28 40 40 40 58 C40 72 42 86 46 100 L38 104 C34 96 32 84 30 70 Z" fill="#262a33" stroke={INK} strokeWidth="1.5" />
-    <path d="M40 40 C44 30 52 26 60 26 C68 26 76 30 80 40 C72 34 66 33 60 33 C54 33 48 34 40 40 Z" fill="#3a2418" />
-    <Eyes look={1.6} iris="#3b2a1e" />
-    <Brows y={44} tilt={-1.4} color="#3a2418" w={2.2} />
-    <Mouth d="M54 67 Q 60 68.5 66 66.5" />
-    <path d="M80 52 C86 52 88 58 86 64" stroke="#91E6DD" strokeWidth="2.4" fill="none" /><circle cx="86" cy="65" r="2.5" fill="#91E6DD" />
-  </>,
-  saul: <>
-    <path d="M38 40 C38 22 82 22 82 40 C76 32 68 30 60 30 C52 30 44 32 38 40 Z" fill="#2a1d14" stroke={INK} strokeWidth="1.4" />
-    <rect x="40" y="32" width="40" height="9" rx="4.5" fill="#3c4549" stroke={INK} strokeWidth="1.3" />
-    <circle cx="50" cy="36.5" r="5" fill="#2a3946" stroke="#c9a640" strokeWidth="1.6" /><circle cx="70" cy="36.5" r="5" fill="#2a3946" stroke="#c9a640" strokeWidth="1.6" />
-    <circle cx="48.5" cy="35" r="1.4" fill="#91E6DD" /><circle cx="68.5" cy="35" r="1.4" fill="#91E6DD" />
-    <path d="M40 64 C44 76 52 80 60 80 C68 80 76 76 80 64 C74 70 68 71 60 71 C52 71 46 70 40 64 Z" fill="#2a1d14" />
-    <Eyes look={0.4} iris="#2a1a12" />
-    <Brows y={45.5} tilt={0.6} color="#2a1d14" w={2.8} />
-    <Mouth d="M53 66 Q 60 70 67 66" />
-    <path d="M36 92 L52 100 L48 108 L32 100 Z" fill="#c9a640" stroke={INK} strokeWidth="1.2" />
-  </>,
-  tobias: <>
-    <path d="M40 84 L44 70 L60 78 L76 70 L80 84 L72 104 L60 96 L48 104 Z" fill="#e8e2d6" stroke={INK} strokeWidth="1.4" />
-    <path d="M38 44 C36 24 52 18 62 18 C74 18 84 26 82 42 C76 32 68 28 60 30 C52 30 44 34 38 44 Z" fill="#d9d4cc" stroke={INK} strokeWidth="1.4" />
-    <path d="M46 26 C54 22 66 22 74 26" stroke="#fff" strokeWidth="2" fill="none" />
-    <Eyes look={0.2} iris="#4a5a6a" lid />
-    <Brows y={44} tilt={-2} color="#8a8478" w={2.4} />
-    <Mouth d="M53 67 L67 67" />
-    <circle cx="84" cy="104" r="5" fill="#c9a640" stroke={INK} strokeWidth="1.2" /><circle cx="84" cy="104" r="2" fill="#793641" />
-  </>,
-  rhea: <>
-    <path d="M36 52 C32 28 48 16 62 16 C78 16 90 28 84 52 C82 40 76 32 70 30 L60 34 L50 30 C44 34 40 42 36 52 Z" fill="#5a1f2a" stroke={INK} strokeWidth="1.5" />
-    <path d="M84 40 C92 50 92 66 86 76" stroke="#5a1f2a" strokeWidth="6" fill="none" strokeLinecap="round" />
-    <rect x="40" y="45" width="40" height="11" rx="3" fill="#1a2028" stroke="#A5AFB3" strokeWidth="1.6" />
-    <rect x="44" y="48" width="32" height="5" rx="2" fill="#c66b7a" opacity=".85" />
-    <circle cx="70" cy="50.5" r="2" fill="#fff" />
-    <Brows y={42} tilt={-1.8} color="#3a1018" w={2.4} />
-    <Mouth d="M54 68 Q 61 66 67 68" />
-  </>,
-};
-
-/** Medalhão com retrato: metal escovado, rebite no topo, interior na cor da fação. */
-export function PortraitArt({ id, size = 48, title, frame = true }: { id: string; size?: number; title?: string; frame?: boolean }) {
-  const l = LEAD[id]; const p = PAL[id]; const liga = l.faction === 'liga';
-  const g = `g-${id}-${size}`;
-  return (
-    <svg viewBox="0 0 120 120" width={size} height={size} role="img" aria-label={title ?? `${l.title} ${l.name}`}>
-      <defs>
-        <radialGradient id={`${g}-bg`} cx="35%" cy="25%" r="85%"><stop offset="0" stopColor={p.bg[0]} /><stop offset="1" stopColor={p.bg[1]} /></radialGradient>
-        <linearGradient id={`${g}-m`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#f2f5f6" /><stop offset=".5" stopColor="#b9c3c8" /><stop offset="1" stopColor="#6b777c" /></linearGradient>
-        <clipPath id={`${g}-c`}><circle cx="60" cy="60" r="52" /></clipPath>
-      </defs>
-      {frame && (liga ? <circle cx="60" cy="60" r="59" fill={`url(#${g}-m)`} stroke="#3b4448" strokeWidth="1.5" />
-        : <path d="M60 1 L112 30 L112 90 L60 119 L8 90 L8 30 Z" fill={`url(#${g}-m)`} stroke="#3b4448" strokeWidth="1.5" />)}
-      <circle cx="60" cy="60" r="52" fill={`url(#${g}-bg)`} />
-      <g clipPath={`url(#${g}-c)`}>
-        <circle cx="30" cy="22" r="40" fill="#fff6d8" opacity=".12" />
-        <Base id={id} p={p} />
-        {FEATURES[id]}
-      </g>
-      <circle cx="60" cy="60" r="52" fill="none" stroke="#1d1410" strokeOpacity=".5" strokeWidth="1.5" />
-      {frame && <circle cx="60" cy="6.5" r="2.6" fill="#8d989d" stroke="#3b4448" strokeWidth=".8" />}
-    </svg>
-  );
-}
-
-/** Emblemas das quatro fações (forma + cor + símbolo). */
-export function TeamEmblem({ team, size = 28 }: { team: string; size?: number }) {
-  const s = size;
-  switch (team) {
-    case 'liga': return <svg viewBox="0 0 32 32" width={s} height={s} aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#D7773F" stroke="#E8CA99" strokeWidth="2" /><path d="M13 25 L14.4 12 L17.6 12 L19 25 Z" fill="#E8CA99" /><rect x="13.6" y="7" width="4.8" height="4.6" rx="1" fill="#fff6d8" /><path d="M18 9 L27 6 M18 10 L27 13" stroke="#fff6d8" strokeWidth="1.4" strokeLinecap="round" /></svg>;
-    case 'heg': return <svg viewBox="0 0 32 32" width={s} height={s} aria-hidden="true"><path d="M16 2 L30 16 L16 30 L2 16 Z" fill="#9a4453" stroke="#A5AFB3" strokeWidth="2" /><path d="M10 19 L16 9 L22 19 L16 16.5 Z" fill="#dfe5e7" /></svg>;
-    case 'cor': return <svg viewBox="0 0 32 32" width={s} height={s} aria-hidden="true"><path d="M16 3 L29 28 L3 28 Z" fill="#4f7fa8" stroke="#c9d8e6" strokeWidth="2" strokeLinejoin="round" /><path d="M11 24 C13 18 19 18 21 24 M16 13 L16 22" stroke="#e8eef4" strokeWidth="2" fill="none" strokeLinecap="round" /></svg>;
-    case 'mer': return <svg viewBox="0 0 32 32" width={s} height={s} aria-hidden="true"><rect x="3" y="3" width="26" height="26" rx="5" fill="#c9a640" stroke="#f3e2a8" strokeWidth="2" /><path d="M9 12 h14 v11 h-14 Z M9 12 l7 -4 l7 4" fill="none" stroke="#3a2a06" strokeWidth="2" strokeLinejoin="round" /><path d="M16 15 v5" stroke="#3a2a06" strokeWidth="2" /></svg>;
-    default: return <svg viewBox="0 0 32 32" width={s} height={s} aria-hidden="true"><circle cx="16" cy="16" r="13" fill="#8a969b" /></svg>;
+function art(id: string, rim: string): string {
+  switch (id) {
+    case 'ilda': return `${body('#c4581d', '#7d3510')}<path d="M38 72 H62 L60 80 H40 Z" fill="#2b2d33"/><rect x="44" y="84" width="12" height="6" rx="1" fill="#ddd5c3"/><path d="M22 88 H34 M66 88 H78" stroke="#ddd5c3" stroke-width="2"/>
+${face({ skin: '#d49a74', shade: '#7c4a33' })}
+<path d="M33 40 C31 20 69 20 67 40 C66 30 60 25 50 25 C40 25 34 30 33 40 Z" fill="#8a3a1a"/>
+<path d="M30 42 C28 16 72 16 70 42 L67 44 C67 26 60 21 50 21 C40 21 33 26 33 44 Z" fill="#e6dfcf" stroke="#1b1a17" stroke-width="1"/>
+<path d="M34 24 C40 16 60 16 66 24 L64 29 C58 23 42 23 36 29 Z" fill="#253038"/>
+<rect x="27" y="38" width="6" height="12" rx="2" fill="#a59c88"/><rect x="67" y="38" width="6" height="12" rx="2" fill="#a59c88"/>`;
+    case 'bento': return `${body('#4a3a26', '#2a2016')}<path d="M50 72 L40 100 H60 Z" fill="#2a2016"/><path d="M34 70 C40 78 60 78 66 70 L68 80 C60 86 40 86 32 80 Z" fill="#8a2f2a"/>
+${face({ skin: '#b9805a', shade: '#5e3a26', mouth: 'smirk' })}
+<path d="M37 52 C38 64 44 72 50 72 C56 72 62 64 63 52 C60 60 56 63 50 63 C44 63 40 60 37 52 Z" fill="#2b2119"/><path d="M44 60 C47 58.5 53 58.5 56 60" stroke="#2b2119" stroke-width="3" stroke-linecap="round"/>
+<path d="M33 40 C32 30 38 26 50 26 C62 26 68 30 67 40 C62 37 38 37 33 40 Z" fill="#000" opacity=".45"/>
+<ellipse cx="50" cy="36" rx="34" ry="7" fill="#3a2c1c"/><path d="M34 35 C34 18 66 18 66 35 Z" fill="#4a3a26"/><path d="M34 31 H66 V35 H34 Z" fill="#8a6a3a"/>`;
+    case 'mira': return `${body('#2e4a52', '#183036')}<path d="M50 74 L46 100 H54 Z" fill="#183036"/>
+<path d="M26 100 C24 70 30 30 50 26 C70 30 76 70 74 100 L66 100 C68 72 64 46 50 42 C36 46 32 72 34 100 Z" fill="#1f363d"/>
+${face({ skin: '#c99a7e', shade: '#6e4a3a' })}
+<path d="M35 44 C34 32 40 27 50 27 C60 27 66 32 65 44 C62 36 58 33 50 33 C42 33 38 36 35 44 Z" fill="#2a1a14"/>
+<rect x="37" y="33" width="11" height="7" rx="3" fill="#ffb547" stroke="#1b1a17" stroke-width="1.5"/><rect x="52" y="33" width="11" height="7" rx="3" fill="#ffb547" stroke="#1b1a17" stroke-width="1.5"/><path d="M48 36 H52" stroke="#1b1a17" stroke-width="2"/>
+<path d="M64 46 C70 46 70 56 64 56" stroke="#a59c88" stroke-width="2.4" fill="none"/><path d="M64 56 L58 60" stroke="#a59c88" stroke-width="1.6"/><circle cx="57.5" cy="60.5" r="1.6" fill="#5ad2ff"/>`;
+    case 'nadia': return `${body('#262a33', '#15181d')}
+<path d="M24 100 C22 66 28 24 50 20 C72 24 78 66 76 100 L68 100 C70 70 66 44 50 40 C34 44 30 70 32 100 Z" fill="#30353f"/>
+${face({ skin: '#d8ae90', shade: '#6e4a3a', narrow: true, mouth: 'stern' })}
+<path d="M36 54 C40 52 60 52 64 54 L63 66 C58 72 42 72 37 66 Z" fill="#1d2027"/><path d="M38 58 H62 M39 62 H61" stroke="#3a3f4a" stroke-width="1.2"/>
+<path d="M32 44 C30 26 40 21 50 21 C60 21 70 26 68 44 C64 32 58 29 50 29 C42 29 36 32 32 44 Z" fill="#1d2027"/>
+<path d="M33 48 C30 46 29 40 33 38" stroke="#5ad2ff" stroke-width="2" fill="none"/><circle cx="32" cy="48" r="1.8" fill="#5ad2ff"/>`;
+    case 'saul': return `${body('#6b5028', '#4a3618')}<path d="M36 74 L40 100 H46 L44 76 Z M64 74 L60 100 H54 L56 76 Z" fill="#8a6a3a"/><rect x="58" y="84" width="9" height="12" rx="1" fill="#2b2d33"/><path d="M60 88 H65" stroke="#ffb547" stroke-width="1.5"/>
+${face({ skin: '#9c6a4e', shade: '#4e3020', jaw: 2, mouth: 'flat' })}
+<path d="M36 52 C37 66 44 73 50 73 C56 73 63 66 64 52 C60 61 56 64 50 64 C44 64 40 61 36 52 Z" fill="#3a2a1e"/>
+<path d="M35 38 C34 27 41 23 50 23 C59 23 66 27 65 38 C62 32 56 30 50 30 C44 30 38 32 35 38 Z" fill="#5e3e2a"/>
+<path d="M34 40 H66 V48 H34 Z" fill="#2b2d33"/><circle cx="43" cy="44" r="4.6" fill="#1a3a2a" stroke="#8a8f98" stroke-width="1.6"/><circle cx="57" cy="44" r="4.6" fill="#1a3a2a" stroke="#8a8f98" stroke-width="1.6"/><path d="M40.5 42.5 L42 41.5 M54.5 42.5 L56 41.5" stroke="#9fffd0" stroke-width="1" opacity=".8"/>`;
+    case 'oren': return `${body('#1d1418', '#0e090b')}<path d="M34 72 L50 80 L66 72 L64 100 H36 Z" fill="#2a1d22"/><path d="M42 74 L50 86 L58 74" stroke="#c2283f" stroke-width="2.4" fill="none"/><circle cx="40" cy="88" r="2" fill="#b9a888"/><circle cx="40" cy="94" r="2" fill="#b9a888"/>
+<path d="M34 64 L38 76 H62 L66 64 L62 70 H38 Z" fill="#3a2a30"/>
+${face({ skin: '#ead0b8', shade: '#8a6a58', old: true, mouth: 'flat', brow: '#8a8f98' })}
+<path d="M35 42 C33 26 42 21 50 21 C60 21 67 26 65 42 C63 31 58 27 50 27 C43 27 37 31 35 42 Z" fill="#b8bcc2"/><path d="M38 30 C44 26 56 26 62 30" stroke="#e9ecef" stroke-width="1.2" fill="none"/>
+<circle cx="56.5" cy="46" r="4.8" fill="none" stroke="#d8dce2" stroke-width="1.6"/><path d="M60.5 49 C62 56 61 64 58 70" stroke="#d8dce2" stroke-width=".8" fill="none"/><path d="M54 44 L56 43" stroke="#fff" stroke-width="1.2"/>`;
+    case 'vexa': return `${body('#3c4549', '#20262c')}
+<path d="M28 74 L36 64 H64 L72 74 L70 86 H30 Z" fill="#5d686d" stroke="#0b0c0f" stroke-width="1"/><path d="M32 74 H68 M34 80 H66" stroke="#2a2f33" stroke-width="1.4"/><path d="M36 64 L50 70 L64 64" stroke="#c2283f" stroke-width="2.4" fill="none"/>
+${face({ skin: '#cf9a78', shade: '#6e4430', narrow: true, mouth: 'stern', jaw: 1 })}
+<path d="M58 40 L62 54" stroke="#e8b8a0" stroke-width="1.2" opacity=".8"/>
+<path d="M35 40 C34 30 40 27 50 27 C60 27 66 30 65 40 C62 36 56 34 50 34 C44 34 38 36 35 40 Z" fill="#2a1e1a"/>
+<path d="M31 36 C31 22 69 22 69 36 Z" fill="#1d2025"/><path d="M28 36 H72 L70 40 H30 Z" fill="#14161a"/><path d="M33 33 H67" stroke="#c2283f" stroke-width="2.2"/><path d="M47 25 L50 22 L53 25 L50 28 Z" fill="#d8b46a"/>`;
+    case 'ines': return `${body('#4a1c26', '#2e0f17')}
+<path d="M18 84 L30 76 H42 L36 86 Z M82 84 L70 76 H58 L64 86 Z" fill="#c8a45a" stroke="#0b0c0f" stroke-width="1"/><path d="M20 84 L34 85 M80 84 L66 85" stroke="#8a6a2a" stroke-width="2"/><path d="M38 74 H62 L60 82 H40 Z" fill="#1d0a10"/>
+${face({ skin: '#8a5a3f', shade: '#3e2416', mouth: 'stern', brow: '#120c0a' })}
+<path d="M36 42 C35 31 41 27 50 27 C59 27 65 31 64 42 C61 36 57 34 50 34 C43 34 39 36 36 42 Z" fill="#120c0a"/>
+<path d="M32 36 C30 24 46 20 58 22 C68 24 72 30 70 36 Z" fill="#6e1020"/><path d="M32 36 H70" stroke="#0b0c0f" stroke-width="1.5"/><circle cx="40" cy="31" r="2.4" fill="#c8a45a"/>`;
+    case 'tobias': return `${body('#1a141f', '#0e0a12')}
+<path d="M32 76 L36 56 L42 66 L50 74 L58 66 L64 56 L68 76 Z" fill="#2a2230" stroke="#0b0c0f" stroke-width="1"/><path d="M36 56 L42 66 M64 56 L58 66" stroke="#c2283f" stroke-width="1.6"/><rect x="47" y="86" width="6" height="6" rx="1" fill="#b9a888"/>
+${face({ skin: '#ecd2bd', shade: '#8a6a5a', narrow: true, mouth: 'smirk', eye: '#2a1e2a', brow: '#6a5a60' })}
+<path d="M36 40 C35 27 42 22 50 22 C58 22 65 27 64 40 C62 31 57 28 50 28 C43 28 38 31 36 40 Z" fill="#d8c0ae"/>
+<path d="M40 30 L44 26 M60 30 L56 26 M50 23 V28" stroke="#8a2a3a" stroke-width="1.4" opacity=".8"/>`;
+    case 'rhea': return `${body('#343d46', '#20262c')}<path d="M30 74 H70 L72 86 H28 Z" fill="#4a5560" stroke="#0b0c0f" stroke-width="1"/><path d="M40 78 H60" stroke="#c2283f" stroke-width="2"/>
+${face({ skin: '#c08c6c', shade: '#5e3a28', mouth: 'stern' })}
+<path d="M30 46 C28 18 72 18 70 46 L66 46 C66 30 60 26 50 26 C40 26 34 30 34 46 Z" fill="#4a5560" stroke="#0b0c0f" stroke-width="1"/>
+<path d="M33 40 H67 L65 50 H35 Z" fill="#12151a" stroke="#0b0c0f" stroke-width="1"/><path d="M37 45 H63" stroke="#ff4d5e" stroke-width="2.4"/><path d="M37 45 H63" stroke="#ffb0b8" stroke-width=".8"/><circle cx="57" cy="45" r="2.6" fill="none" stroke="#ff4d5e" stroke-width="1"/>
+<path d="M66 40 L74 36 V48 L68 48" fill="#343d46" stroke="#0b0c0f" stroke-width="1"/><circle cx="72" cy="42" r="1.4" fill="#ff4d5e"/>`;
   }
+  return '';
+}
+
+export function PortraitArt({ id, size = 48, title, frame = true }: { id: string; size?: number; title?: string; frame?: boolean }) {
+  const l = LEAD[id]; const f = l.faction; const uid = `p-${id}-${size}-${frame ? 1 : 0}`;
+  const [b0, b1] = BG[id] ?? ['#222', '#000'];
+  const c = 10; const cut = `M${c} 0 H100 V${100 - c} L${100 - c} 100 H0 V${c} Z`;
+  const html = `<defs><radialGradient id="${uid}b" cx=".5" cy=".3" r=".8"><stop offset="0" stop-color="${b0}"/><stop offset="1" stop-color="${b1}"/></radialGradient>
+<radialGradient id="${uid}v" cx=".5" cy=".45" r=".75"><stop offset=".6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".6"/></radialGradient>
+<clipPath id="${uid}c"><path d="${cut}"/></clipPath></defs>
+<g clip-path="url(#${uid}c)"><rect width="100" height="100" fill="url(#${uid}b)"/><circle cx="${f === 'liga' ? 22 : 78}" cy="18" r="40" fill="${RIM[f]}" opacity=".08"/>${art(id, RIM[f])}<rect width="100" height="100" fill="url(#${uid}v)"/></g>
+${frame ? `<path d="${cut}" fill="none" stroke="${f === 'liga' ? '#e3742b' : '#c2283f'}" stroke-width="2.4" opacity=".85"/><path d="M0 ${c} L${c} 0" stroke="#ddd5c3" stroke-width="1.5" opacity=".5"/>` : ''}`;
+  return <svg className="portrait" viewBox="0 0 100 100" width={size} height={size} role="img" aria-label={title ?? `${l.title} ${l.name}`} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+/** Emblemas das quatro fações: forma + cor + símbolo, em chapa de metal. */
+export function TeamEmblem({ team, size = 28 }: { team: string; size?: number }) {
+  const s = size; const plate = (fill: string, d: string, body: React.ReactNode) => <svg viewBox="0 0 32 32" width={s} height={s} aria-hidden="true"><path d={d} fill={fill} stroke="#0b0c0f" strokeWidth="1.4" />{body}</svg>;
+  switch (team) {
+    case 'liga': return plate('#e3742b', 'M8 2 H24 L30 8 V24 L24 30 H8 L2 24 V8 Z', <><path d="M13 25 L14.4 12 L17.6 12 L19 25 Z" fill="#1d0d03" /><rect x="13.6" y="7" width="4.8" height="4.6" fill="#fff3d6" /><path d="M18 9 L26 6.5 V11.5 L18 10.4 Z" fill="#fff3d6" opacity=".7" /></>);
+    case 'heg': return plate('#c2283f', 'M16 2 L30 16 L16 30 L2 16 Z', <path d="M10 19 L16 8.5 L22 19 L16 16 Z" fill="#f2e6e8" />);
+    case 'cor': return plate('#3f7fb8', 'M16 3 L29 28 H3 Z', <path d="M11 24 C13 18 19 18 21 24 M16 12 L16 21" stroke="#e8eef4" strokeWidth="2" fill="none" strokeLinecap="round" />);
+    case 'mer': return plate('#d9a43a', 'M16 2 L28 9 V23 L16 30 L4 23 V9 Z', <circle cx="16" cy="16" r="6" fill="none" stroke="#1d1203" strokeWidth="2.4" />);
+  }
+  return null;
 }

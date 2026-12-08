@@ -142,3 +142,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Bots jogam os planos e os poderes; equilíbrio entre 42 e 56 % em todos os mapas (docs/regras-v2.md).
 - Validado: 38/38 testes, partidas completas pela interface (Liga e Hegemonia, três mapas, com sugestões), duelo online sem regressões.
 - Evidência: evidencia/v12-regras-v2.png
+
+## 2026-12-08 — Identidade v3 «ópera espacial»
+- Escolhida depois de 3 propostas (evidencia/identidade-*.png). Novo sistema visual em todo o jogo: placas chanfradas, Saira, ícones sólidos, hangar no Início, mesa tática holográfica, 10 retratos redesenhados, Lume como sonda.
+- Feitos: perfil local com experiência, 10 patentes, 11 feitos com títulos, aviso de experiência no fim da partida, Galáxia da semana.
+- Validado: 38/38 testes, partidas completas pela interface (Clássico, Nebulosa, expansão), duelo online, salas, Feitos.
+- Evidência: evidencia/v13-ecras-*.png

@@ -14,6 +14,8 @@ import { ModeArt } from './scenes';
 import { MapThumb } from './MapThumb';
 import { MapKind, MAP_KINDS, parseGalaxyCode, galaxyCode, formatCode, generateMap } from '../data/mapas';
 import { savedGalaxies } from './galaxias';
+import { recordGame } from './perfil';
+import { I } from './icons';
 import { CosmosSky, ThemeId, THEMES } from './cosmos';
 
 type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean; galaxy?: number | null } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
@@ -32,8 +34,8 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(() => loadSolo()?.settings ?? { diff: 'veterano', brief: false, sound: true });
   const net = useNet(hosted);
   const [tab, setTab] = useState<Tab>('inicio');
-  const [theme, setThemeS] = useState<ThemeId>(() => { const q = new URLSearchParams(location.search).get('tema'); if (q && THEMES.some(t => t.id === q)) return q as ThemeId; try { return (localStorage.getItem('farol-theme') as ThemeId) || 'ambar'; } catch { return 'ambar'; } });
-  const setTheme = (t: ThemeId) => { setThemeS(t); try { localStorage.setItem('farol-theme', t); } catch { /* */ } };
+  const [theme, setThemeS] = useState<ThemeId>(() => { const q = new URLSearchParams(location.search).get('tema'); if (q && THEMES.some(t => t.id === q)) return q as ThemeId; try { const v = localStorage.getItem('farol-theme-v3') as ThemeId | null; return v && THEMES.some(t => t.id === v) ? v : 'ferrugem'; } catch { return 'ferrugem'; } });
+  const setTheme = (t: ThemeId) => { setThemeS(t); try { localStorage.setItem('farol-theme-v3', t); } catch { /* */ } };
   const [tutorialDone, setTutorialDone] = useState(() => { try { return localStorage.getItem('farol-tutorial') === '1'; } catch { return false; } });
   const [storySeen, setStorySeen] = useState(() => { try { return localStorage.getItem('farol-story') === '1'; } catch { return true; } });
   const closeStory = () => { setStorySeen(true); try { localStorage.setItem('farol-story', '1'); } catch { /* */ } };
@@ -60,7 +62,7 @@ export default function App() {
   else if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
     settings={settings} setSettings={s => { setSettings(s); if (solo) { const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); } }}
     theme={theme} setTheme={setTheme}
-    onFriends={() => go({ k: 'friends' })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })}
+    onFriends={() => go({ k: 'friends' })} onSolo={() => go({ k: 'mode', friends: false })} onCode={() => go({ k: 'join' })} onWeekly={seed => go({ k: 'mode', friends: false, galaxy: seed })}
     onTraining={() => { try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }}
     onResetTutorial={() => { try { localStorage.removeItem('farol-coach'); localStorage.removeItem('farol-tutorial'); } catch { /* */ } setTutorialDone(false); }}
     version={(import.meta as any).env?.VITE_APP_VERSION ?? 'web'} />;
@@ -94,7 +96,7 @@ function FriendsHub({ onBack, onCreate, onJoin, err, online }: { onBack: () => v
     <section className="scr">
       <div className="bar"><button className="icon-btn" onClick={onBack} aria-label="Voltar">{Icon.back}</button><h2>Com amigos</h2><span /></div>
       <div className="form hub">
-        <button className="hub-card criar" onClick={onCreate}><span className="big">+</span>Criar sala</button>
+        <button className="hub-card criar" onClick={onCreate}><span className="big" style={{ color: 'var(--acc)' }}>{I.ship}</span><span style={{ display: 'grid' }}>Criar sala<span className="lbl" style={{ fontSize: 10 }}>Convida por link ou código</span></span></button>
         <div className="console">
           <div className="c-head"><h3>Entrar com código</h3></div>
           <input className="inp code" value={code} maxLength={6} autoCapitalize="characters" autoComplete="off" aria-label="Código da sala" onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))} placeholder="ABCDE" />
@@ -273,7 +275,7 @@ function SoloGame({ solo, settings, setSettings, onChange, onExit, onRematch, on
     const t = setTimeout(() => { const n = applyMatch(m, st.seat, st.action); setM(n); onChange(n); }, settings.brief ? 200 : 650);
     return () => clearTimeout(t);
   }, [m, paused]);
-  return <GameFrame sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} />;
+  return <GameFrame recKey={`solo-${m.seed}-${solo.seat}`} sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={setPaused} err={err} coach={solo.coach} onCoachDone={onCoachDone} />;
 }
 
 function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: PubRoom; sv: ReturnType<typeof viewMatch>; net: ReturnType<typeof useNet>; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void }) {
@@ -286,21 +288,25 @@ function OnlineGame({ room, sv, net, settings, setSettings, onExit }: { room: Pu
   useEffect(() => { try { localStorage.setItem(key, String(last)); } catch { /* */ } }, [last]);
   return <>
     {net.online !== 'on' && <div className="offline" role="status">Sem ligação · a tentar voltar ao teu lugar</div>}
-    <GameFrame sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={() => net.send({ t: 'rematch' })} err={net.err} />
+    <GameFrame recKey={`online-${room.code}-${room.games}`} online sv={sv} act={act} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={() => net.send({ t: 'rematch' })} err={net.err} />
     {showMissed && <Sheet title="Enquanto estiveste fora" onClose={() => setShowMissed(false)} foot={<button className="btn wide" onClick={() => setShowMissed(false)}>Voltar ao jogo</button>}>
       <div className="list">{missed.map(e => <div key={e.seq} className="it"><span className="k">Ronda {e.round}</span><span>{e.text}</span></div>)}</div>
     </Sheet>}
   </>;
 }
 
-function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone }: { sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
+function GameFrame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, err, coach, onCoachDone, recKey, online }: { recKey?: string; online?: boolean; sv: ReturnType<typeof viewMatch>; act: (a: MatchAction) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; err: string | null; coach?: boolean; onCoachDone?: () => void }) {
   const [pause, setPause] = useState(false);
+  const [toast, setToast] = useState<{ xp: number; feats: string[] } | null>(null);
   useEffect(() => { document.body.className = sv.team === 'heg' ? 'f-heg' : 'f-liga'; }, [sv.team]);
+  const ended = !!sv.v.winner;
+  useEffect(() => { if (!ended || !recKey) return; const r = recordGame(sv, recKey, { online, coach }); if (r) { setToast({ xp: r.xp, feats: r.feats.map(f => f.name) }); const t = setTimeout(() => setToast(null), 4200); return () => clearTimeout(t); } }, [ended]);
   return <>
     {sv.mode === 'equipas'
       ? <FarolGame sv={sv} act={a => act(a as Action)} settings={settings} setSettings={setSettings} onExit={onExit} onRematch={onRematch} onBlock={onBlock} coach={coach} onCoachDone={onCoachDone} />
       : <RotasGame sv={sv} act={act} onPause={() => { setPause(true); onBlock?.(true); }} onRematch={onRematch} onExit={onExit} />}
     {err && !/vez|fase/i.test(err) && <div className="toast-err" role="alert">{err}</div>}
+    {toast && <div className="toast" role="status"><span className="led" /><span><b>+{toast.xp} de experiência</b><br /><span>{toast.feats.length ? `Feito pronto: ${toast.feats.join(', ')}` : 'Vê a tua patente em Feitos'}</span></span></div>}
     {pause && <Sheet title="Pausa" onClose={() => { setPause(false); onBlock?.(false); }} foot={<><button className="btn sec" onClick={onExit}>Sair</button><button className="btn" onClick={() => { setPause(false); onBlock?.(false); }}>Continuar</button></>} two>
       <Toggle label="Som" hint="Efeitos e ambiente" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
       <Toggle label="Modo breve" hint="Menos animação" on={settings.brief} onChange={v => setSettings({ ...settings, brief: v })} />
