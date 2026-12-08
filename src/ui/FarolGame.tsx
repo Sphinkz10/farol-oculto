@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RULES, SYSTEMS, REGIONS, Faction, other } from '../data/regras';
-import { View, GameEvent, Action, SYS, LEAD, MIS, FAROL_OPTIONS, DIST, leadersOf, missionsOf, reserve, missionTargets, moveSources, activationTargets, opposers } from '../engine/game';
+import { View, GameEvent, Action, SYS, LEAD, MIS, FAROL_OPTIONS, DIST, leadersOf, poolOf, missionsOf, reserve, missionTargets, moveSources, activationTargets, opposers } from '../engine/game';
 import { belief } from '../engine/bot';
 import { SeatView } from '../engine/modes';
 import { GalaxyMap } from './Map';
@@ -65,6 +65,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   useEffect(() => { if (view.phase === 'oppose' && view.pending && view.pending.faction !== me && opposers(view, me).some(l => mine.has(l.id)) && !ov) setOv({ k: 'oppose' }); }, [view.phase, view.pending, ov]);
 
   if (view.winner) return <End view={view} me={me} onRematch={onRematch} onExit={onExit} />;
+  if (view.phase === 'draft') return <DraftPick view={view} me={me} captain={sv.captain} onPick={ids => act({ type: 'draft', faction: me, leaders: ids })} />;
   if (view.phase === 'farol') return <FarolPick view={view} me={me} onPick={id => act({ type: 'placeFarol', system: id })} room={room} />;
 
   const myTurn = view.phase === 'command' && view.turn === me && !view.passed[me];
@@ -146,7 +147,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         <div className="c-head"><h3>{title}</h3><div className="meta">{meta ?? (myQueue ? <span className="chip">Fila +{myQueue}</span> : null)}<Info title={title}><p>{body}</p><p className="lead-in">{advice(view, me, heat)}</p></Info>{selS && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOv({ k: 'system', id: selS.id })}>Ficha</button>}</div></div>
         {err && <p className="c-body" role="alert" style={{ color: '#ffb4a0' }}>{err}</p>}
         <div className="team-row">
-          {leadersOf(me).map(l => {
+          {leadersOf(me, view).map(l => {
             const mission = Object.entries(view.myOrders).find(([, lid]) => lid === l.id)?.[0];
             const at = view.leaderAt[l.id];
             const owner = !mine.has(l.id) ? sv.seats[Object.keys(sv.seats).map(Number).find(i => sv.seats[i].team === me && i !== sv.seat) ?? 0]?.name : null;
@@ -164,7 +165,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         <div className="row3"><button className="skip" onClick={() => { markTip(TIPS.map(t => t.id)); onCoachDone?.(); }}>Saltar dicas</button><span>Dica {tipIdx} de {TIPS.length}</span><button className="ok" onClick={() => markTip([tip.id])}>Percebi</button></div>
       </div>}
 
-      {ov?.k === 'assign' && <AssignSheet me={me} mine={mine} onClose={() => setOv(null)} onSeal={o => { act({ type: 'assign', faction: me, orders: o }); sound.seal(); setOv(null); }} />}
+      {ov?.k === 'assign' && <AssignSheet me={me} mine={mine} view={view} onClose={() => setOv(null)} onSeal={o => { act({ type: 'assign', faction: me, orders: o }); sound.seal(); setOv(null); }} />}
       {ov?.k === 'reveal' && <RevealSheet view={view} opts={myReveal} me={me} onClose={() => setOv(null)} onPick={(m, t) => { act({ type: 'reveal', faction: me, mission: m, target: t }); setOv(null); setSel(null); }} />}
       {ov?.k === 'activate' && <ActivateSheet view={view} me={me} mine={mine} target={ov.target} onClose={() => setOv(null)} onGo={(l, s, n) => { act({ type: 'activate', faction: me, leader: l, target: ov.target, source: s, count: n }); setOv(null); setSel(null); }} />}
       {ov?.k === 'oppose' && view.pending && <OpposeSheet view={view} me={me} mine={mine} onAnswer={l => { act({ type: 'oppose', faction: me, leader: l }); setOv(null); }} />}
@@ -189,10 +190,10 @@ function Scoreboard({ view, me, onMenu, onLog }: { view: View; me: Faction; onMe
   return (
     <header className="score">
       <button className="icon-btn" aria-label="Pausa" onClick={onMenu}>{Icon.menu}</button>
-      <div className={`team liga ${turnF === 'liga' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#D7773F' }} aria-label={`Liga: Esperança ${view.hope} de ${RULES.hopeToWin}`}>
+      <div className={`team liga ${turnF === 'liga' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#D7773F' }} aria-label={`Liga: Esperança ${view.hope} de ${view.hopeGoal}`}>
         <span className="nm"><b className={me === 'liga' ? 'mine' : ''}>{me === 'liga' ? 'Liga · tu' : 'Liga'}</b></span>
-        <div className="meter">{Array.from({ length: RULES.hopeToWin }, (_, i) => <i key={i} className={i < view.hope ? 'on' : ''} />)}</div>
-        <span className="val">Esperança <b>{view.hope}/{RULES.hopeToWin}</b></span>
+        <div className="meter">{Array.from({ length: view.hopeGoal }, (_, i) => <i key={i} className={i < view.hope ? 'on' : ''} />)}</div>
+        <span className="val">Esperança <b>{view.hope}/{view.hopeGoal}</b></span>
       </div>
       <div className="dial" aria-label={`Ronda ${view.round} de ${RULES.maxRounds}`}>
         <div className="n">{view.round}<span className="of">/{RULES.maxRounds}</span></div>
@@ -221,26 +222,27 @@ function playFor(e: GameEvent, me: Faction) {
 }
 
 function advice(v: View, me: Faction, heat?: Record<string, number>): string {
+  const view = v;
   if (me === 'heg') {
     if (v.farolRevealed && v.farol) return `O Farol está em ${SYS[v.farol].name}. Junta naves e entra.`;
     const top = Object.entries(heat ?? {}).sort((a, b) => b[1] - a[1]);
     const live = top.filter(([, p]) => p > 0.01).length;
-    if (v.phase === 'assign') return v.hope >= RULES.hopeToWin - 2 ? `Esperança em ${v.hope}: guarda o Oren de reserva para travar a Propaganda.` : `${live} sistemas ainda podem esconder o Farol. Um Varrimento corta muitos de uma vez.`;
+    if (v.phase === 'assign') return v.hope >= view.hopeGoal - 2 ? `Esperança em ${v.hope}: guarda o teu melhor em Intriga de reserva para travar a Propaganda.` : `${live} sistemas ainda podem esconder o Farol. Um Varrimento corta muitos de uma vez.`;
     return top[0] ? `Mais provável: ${SYS[top[0][0]].name} (${Math.round(top[0][1] * 100)} %). Os sistemas mais vermelhos são os mais prováveis.` : 'Avança para a Orla.';
   }
   const f = v.farol!;
   const threat = SYSTEMS.filter(s => v.ships[s.id].heg > 0).map(s => ({ s, d: DIST[f][s.id] })).sort((a, b) => a.d - b.d)[0];
   if (threat && threat.d <= 2) return `Naves da Hegemonia em ${threat.s.name}, a ${threat.d} salto${threat.d > 1 ? 's' : ''} do Farol. Reforça-o ou deixa alguém de reserva.`;
   if (v.phase === 'assign') return 'Propaganda dá Esperança. Guarda um líder com Intriga para travar as missões do rival.';
-  return `Faltam ${RULES.hopeToWin - v.hope} de Esperança, ou aguentar até ao fim da ronda ${RULES.maxRounds}.`;
+  return `Faltam ${view.hopeGoal - v.hope} de Esperança, ou aguentar até ao fim da ronda ${RULES.maxRounds}.`;
 }
 
 // ================= Folhas =================
-function AssignSheet({ me, mine, onClose, onSeal }: { me: Faction; mine: Set<string>; onClose: () => void; onSeal: (o: Record<string, string>) => void }) {
+function AssignSheet({ me, mine, view, onClose, onSeal }: { me: Faction; mine: Set<string>; view: View; onClose: () => void; onSeal: (o: Record<string, string>) => void }) {
   const [orders, setOrders] = useState<Record<string, string>>({});
   const [pickL, setPickL] = useState<string | null>(null);
   const assigned = new Set(Object.values(orders));
-  const myL = leadersOf(me).filter(l => mine.has(l.id));
+  const myL = leadersOf(me, view).filter(l => mine.has(l.id));
   const res = myL.filter(l => !assigned.has(l.id));
   const tap = (mid: string) => {
     const o = { ...orders }; const who = o[mid];
@@ -249,7 +251,7 @@ function AssignSheet({ me, mine, onClose, onSeal }: { me: Faction; mine: Set<str
     setOrders(o); sound.select();
   };
   return (
-    <Sheet title="Atribuição" onClose={onClose} info={<>Toca num líder e depois numa missão. Quem fica de reserva move naves e trava o rival.<br />{missionsOf(me).map(m => <span key={m.id}><br /><b>{m.name}</b>: {m.text}</span>)}</>}
+    <Sheet title="Atribuição" onClose={onClose} info={<>Toca num líder e depois numa missão. Quem fica de reserva move naves e trava o rival.<br />{missionsOf(me, view).map(m => <span key={m.id}><br /><b>{m.name}</b>: {m.text}</span>)}</>}
       foot={<><p className="sum">De reserva: <b>{res.length ? res.map(l => l.name.split(' ')[0]).join(', ') : 'ninguém'}</b></p><button className="btn sec" onClick={() => { setOrders({}); setPickL(null); }}>Limpar</button><button className="btn" onClick={() => onSeal(orders)}>Selar ordens</button></>} two>
       <div className="picks">
         {myL.map(l => (
@@ -260,7 +262,7 @@ function AssignSheet({ me, mine, onClose, onSeal }: { me: Faction; mine: Set<str
         ))}
       </div>
       <div className="opts">
-        {missionsOf(me).map(m => {
+        {missionsOf(me, view).map(m => {
           const who = orders[m.id]; const L = pickL ? LEAD[pickL] : null;
           const blocked = !!L && m.kind === 'attempt' && L.intriga < 1;
           return (
@@ -484,5 +486,29 @@ function CombatScene({ c, shown }: { c: NonNullable<GameEvent['combat']>; shown:
       {side(def, start.def, lostBefore('defLoss'), last ? last.defLoss : 0, false)}
       {last && beams(last.defLoss, true)}{last && beams(last.attLoss, false)}
     </svg>
+  );
+}
+
+/** Expansão Sangue Novo: o capitão escolhe 3 de 5 líderes. */
+function DraftPick({ view, me, captain, onPick }: { view: View; me: Faction; captain: boolean; onPick: (ids: string[]) => void }) {
+  const [sel, setSel] = useState<string[]>([]);
+  const done = view.roster[me].length > 0;
+  const pool = poolOf(me);
+  if (done || !captain) return <section className="scr"><div className="end-top"><Lume size={90} className="lume-hero" /><h1>{done ? 'Tripulação pronta' : 'O capitão escolhe'}</h1><p className="sub">{done ? `À espera ${me === 'liga' ? 'da Hegemonia' : 'da Liga'}.` : 'O primeiro comandante da tua fação escolhe os 3 líderes.'}</p><span className="spin" /></div></section>;
+  return (
+    <section className="scr">
+      <div className="bar"><span /><h2>Escolhe 3 líderes</h2><Info title="Sangue Novo"><p>Cada fação leva 3 dos 5 líderes. As missões exclusivas só aparecem se o líder for escolhido.</p></Info></div>
+      <div className="form">
+        <div className="draft">{pool.map(l => {
+          const on = sel.includes(l.id);
+          return <button key={l.id} className="draft-card" aria-pressed={on} disabled={!on && sel.length >= 3} onClick={() => { setSel(on ? sel.filter(x => x !== l.id) : [...sel, l.id]); sound.select(); }}>
+            <Portrait id={l.id} size={76} />
+            <span className="tx"><b>{l.name}{l.exp ? <em>novo</em> : null}</b><span className="bars"><i style={{ width: `${l.comando * 33}%` }} /><i className="b" style={{ width: `${l.intriga * 33}%` }} /></span>
+              <span className="st">Comando {l.comando} · Intriga {l.intriga}</span>{l.ability && <span className="ab">{l.ability}</span>}</span>
+          </button>;
+        })}</div>
+      </div>
+      <div className="actions one"><button className="btn" disabled={sel.length !== 3} onClick={() => onPick(sel)}>{sel.length === 3 ? 'Confirmar tripulação' : `Escolhe mais ${3 - sel.length}`}</button></div>
+    </section>
   );
 }

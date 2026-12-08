@@ -13,6 +13,10 @@ const PAL: Record<string, Pal> = {
   oren: { skin: ['#f6dbc2', '#efc9a8', '#c49a7c'], cloth: ['#55303a', '#3a2228', '#24141a'], bg: ['#c66b7a', '#3a0f18'] },
   vexa: { skin: ['#dba582', '#c48f6c', '#94634a'], cloth: ['#7d878b', '#5d686d', '#3c4549'], bg: ['#b35b69', '#330c14'] },
   ines: { skin: ['#a87253', '#8a5a3f', '#5f3a27'], cloth: ['#6a2a36', '#4a1c26', '#2e0f17'], bg: ['#c66b7a', '#3a0f18'] },
+  nadia: { skin: ['#e9c0a0', '#d4a183', '#a8765c'], cloth: ['#3a3f4a', '#262a33', '#15181d'], bg: ['#f0a477', '#5a2a10'] },
+  saul: { skin: ['#9c6a4e', '#80533a', '#5a3826'], cloth: ['#8a6a3a', '#6b5028', '#4a3618'], bg: ['#eea170', '#6b3010'] },
+  tobias: { skin: ['#f3d6bf', '#e2bea2', '#b48f74'], cloth: ['#2a2230', '#1a141f', '#0e0a12'], bg: ['#b35b69', '#2a0a12'] },
+  rhea: { skin: ['#d9a988', '#c08c6c', '#8f624a'], cloth: ['#4a5560', '#343d46', '#20262c'], bg: ['#c66b7a', '#3a0f18'] },
 };
 
 function Base({ id, p }: { id: string; p: Pal }) {
@@ -129,6 +133,43 @@ const FEATURES: Record<string, React.ReactNode> = {
     <Eyes look={1.4} iris="#2a1a12" />
     <Brows y={44} tilt={-0.6} />
     <Mouth d="M54 67 Q 60 69.5 66 67" />
+  </>,
+  nadia: <>
+    <path d="M30 70 C26 40 40 14 60 14 C80 14 94 40 90 70 C88 84 84 96 82 104 L74 100 C78 86 80 72 80 58 C80 40 72 28 60 28 C48 28 40 40 40 58 C40 72 42 86 46 100 L38 104 C34 96 32 84 30 70 Z" fill="#262a33" stroke={INK} strokeWidth="1.5" />
+    <path d="M40 40 C44 30 52 26 60 26 C68 26 76 30 80 40 C72 34 66 33 60 33 C54 33 48 34 40 40 Z" fill="#3a2418" />
+    <Eyes look={1.6} iris="#3b2a1e" />
+    <Brows y={44} tilt={-1.4} color="#3a2418" w={2.2} />
+    <Mouth d="M54 67 Q 60 68.5 66 66.5" />
+    <path d="M80 52 C86 52 88 58 86 64" stroke="#91E6DD" strokeWidth="2.4" fill="none" /><circle cx="86" cy="65" r="2.5" fill="#91E6DD" />
+  </>,
+  saul: <>
+    <path d="M38 40 C38 22 82 22 82 40 C76 32 68 30 60 30 C52 30 44 32 38 40 Z" fill="#2a1d14" stroke={INK} strokeWidth="1.4" />
+    <rect x="40" y="32" width="40" height="9" rx="4.5" fill="#3c4549" stroke={INK} strokeWidth="1.3" />
+    <circle cx="50" cy="36.5" r="5" fill="#2a3946" stroke="#c9a640" strokeWidth="1.6" /><circle cx="70" cy="36.5" r="5" fill="#2a3946" stroke="#c9a640" strokeWidth="1.6" />
+    <circle cx="48.5" cy="35" r="1.4" fill="#91E6DD" /><circle cx="68.5" cy="35" r="1.4" fill="#91E6DD" />
+    <path d="M40 64 C44 76 52 80 60 80 C68 80 76 76 80 64 C74 70 68 71 60 71 C52 71 46 70 40 64 Z" fill="#2a1d14" />
+    <Eyes look={0.4} iris="#2a1a12" />
+    <Brows y={45.5} tilt={0.6} color="#2a1d14" w={2.8} />
+    <Mouth d="M53 66 Q 60 70 67 66" />
+    <path d="M36 92 L52 100 L48 108 L32 100 Z" fill="#c9a640" stroke={INK} strokeWidth="1.2" />
+  </>,
+  tobias: <>
+    <path d="M40 84 L44 70 L60 78 L76 70 L80 84 L72 104 L60 96 L48 104 Z" fill="#e8e2d6" stroke={INK} strokeWidth="1.4" />
+    <path d="M38 44 C36 24 52 18 62 18 C74 18 84 26 82 42 C76 32 68 28 60 30 C52 30 44 34 38 44 Z" fill="#d9d4cc" stroke={INK} strokeWidth="1.4" />
+    <path d="M46 26 C54 22 66 22 74 26" stroke="#fff" strokeWidth="2" fill="none" />
+    <Eyes look={0.2} iris="#4a5a6a" lid />
+    <Brows y={44} tilt={-2} color="#8a8478" w={2.4} />
+    <Mouth d="M53 67 L67 67" />
+    <circle cx="84" cy="104" r="5" fill="#c9a640" stroke={INK} strokeWidth="1.2" /><circle cx="84" cy="104" r="2" fill="#793641" />
+  </>,
+  rhea: <>
+    <path d="M36 52 C32 28 48 16 62 16 C78 16 90 28 84 52 C82 40 76 32 70 30 L60 34 L50 30 C44 34 40 42 36 52 Z" fill="#5a1f2a" stroke={INK} strokeWidth="1.5" />
+    <path d="M84 40 C92 50 92 66 86 76" stroke="#5a1f2a" strokeWidth="6" fill="none" strokeLinecap="round" />
+    <rect x="40" y="45" width="40" height="11" rx="3" fill="#1a2028" stroke="#A5AFB3" strokeWidth="1.6" />
+    <rect x="44" y="48" width="32" height="5" rx="2" fill="#c66b7a" opacity=".85" />
+    <circle cx="70" cy="50.5" r="2" fill="#fff" />
+    <Brows y={42} tilt={-1.8} color="#3a1018" w={2.4} />
+    <Mouth d="M54 68 Q 61 66 67 68" />
   </>,
 };
 

@@ -6,7 +6,7 @@ import { decide, Difficulty } from './bot';
 import { CState, CAction, CView, newContracts, applyC, viewC, botC, TEAMS } from './contratos';
 
 export type Mode = 'equipas' | 'guerra' | 'livre';
-export const RULES_VERSION = '2026.12.08-1';
+export const RULES_VERSION = '2026.12.08-2';
 export interface Seat { name: string; bot: boolean; team: string }
 export interface Layout { id: string; label: string; teams: string[] } // uma entrada por lugar
 
@@ -39,7 +39,7 @@ export const MODES: Record<Mode, { name: string; line: string; win: string; layo
 };
 
 export interface Match {
-  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty;
+  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; exp?: boolean;
   farol?: GameState; owners?: Record<string, number>; partial?: Record<number, Record<string, string>>;
   rotas?: CState;
 }
@@ -52,25 +52,26 @@ export function teamLabel(m: { mode: Mode; seats: Seat[] }, team: string): strin
 }
 
 /** Divide os líderes de cada fação pelos seus lugares. Lugares bot numa fação com humanos entregam os líderes ao primeiro humano (capitão). */
-function owners(seats: Seat[]): Record<string, number> {
+function owners(seats: Seat[], roster?: Record<Faction, string[]>): Record<string, number> {
   const o: Record<string, number> = {};
   for (const f of ['liga', 'heg'] as Faction[]) {
     const idx = seats.map((s, i) => ({ s, i })).filter(x => x.s.team === f);
     const humans = idx.filter(x => !x.s.bot);
-    leadersOf(f).forEach((l, k) => {
+    leadersOf(f, roster && roster[f].length ? { roster } : undefined).forEach((l, k) => {
       const seat = idx[k % idx.length]; o[l.id] = seat.s.bot && humans.length ? humans[0].i : seat.i;
     });
   }
   return o;
 }
 
-export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano'): Match {
-  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff };
-  if (mode === 'equipas') { m.farol = newGame(seed); m.owners = owners(seats); m.partial = {}; }
+export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean } = {}): Match {
+  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, exp: !!opts.exp && mode === 'equipas' };
+  if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
   else m.rotas = newContracts(mode, seed, seats.map(s => s.team), seats.map(s => s.name));
   return normalizeBotOwners(m);
 }
 
+export const captainOf = (m: Match, f: string) => { const h = m.seats.findIndex(s => s.team === f && !s.bot); return h >= 0 ? h : m.seats.findIndex(s => s.team === f); };
 const factionHumans = (m: Match, f: string) => m.seats.map((s, i) => ({ s, i })).filter(x => x.s.team === f && !x.s.bot).map(x => x.i);
 const leadersOfSeat = (m: Match, seat: number) => LEADERS.filter(l => m.owners![l.id] === seat).map(l => l.id);
 
@@ -81,6 +82,7 @@ export function applyMatch(prev: Match, seat: number, a: MatchAction): Match {
   if ('faction' in act && act.faction !== f) throw new Error('Esse lugar não pertence a essa fação.');
   const mine = new Set(leadersOfSeat(m, seat));
   switch (act.type) {
+    case 'draft': { const cap = captainOf(m, f); if (cap !== seat) throw new Error('Quem escolhe a tripulação é o capitão da fação.'); m.farol = apply(s, act); if (m.farol.phase !== 'draft') return normalizeBotOwners({ ...m, owners: owners(m.seats, m.farol.roster) }); return m; }
     case 'placeFarol': if (f !== 'liga') throw new Error('Só a Liga esconde o Farol.'); break;
     case 'activate': if (!mine.has(act.leader)) throw new Error('Esse líder é de outro comandante.'); break;
     case 'oppose': if (act.leader && !mine.has(act.leader)) throw new Error('Esse líder é de outro comandante.'); break;
@@ -102,14 +104,14 @@ export function applyMatch(prev: Match, seat: number, a: MatchAction): Match {
 }
 
 export type SeatView =
-  | { mode: 'equipas'; seat: number; team: string; seats: Seat[]; myLeaders: string[]; waitingMates: number[]; submitted: boolean; v: View; version: string }
+  | { mode: 'equipas'; seat: number; team: string; seats: Seat[]; myLeaders: string[]; waitingMates: number[]; submitted: boolean; v: View; version: string; captain: boolean }
   | { mode: 'guerra' | 'livre'; seat: number; team: string; seats: Seat[]; v: CView; version: string };
 
 export function viewMatch(m: Match, seat: number): SeatView {
   const team = m.seats[seat].team;
   if (m.mode === 'equipas') {
     const humans = factionHumans(m, team);
-    return { mode: 'equipas', seat, team, seats: m.seats, myLeaders: leadersOfSeat(m, seat), version: m.version,
+    return { mode: 'equipas', seat, team, seats: m.seats, myLeaders: leadersOfSeat(m, seat), version: m.version, captain: captainOf(m, team) === seat,
       waitingMates: humans.filter(i => !m.partial?.[i]), submitted: !!m.partial?.[seat], v: viewFor(m.farol!, team as Faction) };
   }
   return { mode: m.mode, seat, team, seats: m.seats, v: viewC(m.rotas!, seat), version: m.version };
@@ -133,7 +135,7 @@ export function botStep(m: Match): { seat: number; action: MatchAction } | null 
 export function normalizeBotOwners(m: Match): Match {
   if (m.mode !== 'equipas') return m;
   const o = { ...m.owners! };
-  for (const f of ['liga', 'heg'] as Faction[]) if (!factionHumans(m, f).length) { const first = m.seats.findIndex(s => s.team === f); for (const l of leadersOf(f)) o[l.id] = first; }
+  for (const f of ['liga', 'heg'] as Faction[]) if (!factionHumans(m, f).length) { const first = m.seats.findIndex(s => s.team === f); for (const l of leadersOf(f, m.farol!)) o[l.id] = first; }
   return { ...m, owners: o };
 }
 
@@ -141,6 +143,7 @@ export function winnerOf(m: Match): string | null { return m.mode === 'equipas' 
 export function isMyTurn(sv: SeatView): boolean {
   if (sv.mode === 'equipas') {
     const v = sv.v; if (v.winner) return false;
+    if (v.phase === 'draft') return sv.captain && !v.roster[sv.team as Faction].length;
     if (v.phase === 'farol') return sv.team === 'liga';
     if (v.phase === 'assign') return !v.sealed[sv.team as Faction] && !sv.submitted;
     if (v.phase === 'oppose') return !!v.pending && v.pending.faction !== sv.team;

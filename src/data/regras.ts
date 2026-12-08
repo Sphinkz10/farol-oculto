@@ -8,12 +8,12 @@ export interface SystemDef {
 }
 export interface LeaderDef {
   id: string; faction: Faction; name: string; title: string; comando: number; intriga: number;
-  prop: string; attitude: string;
+  prop: string; attitude: string; exp?: boolean; ability?: string;
 }
 export type MissionKind = 'attempt' | 'resolve';
-export type TargetRule = 'none' | 'noHeg' | 'hasHeg' | 'any';
+export type TargetRule = 'none' | 'noHeg' | 'hasHeg' | 'any' | 'farolAdj';
 export interface MissionDef {
-  id: string; faction: Faction; name: string; kind: MissionKind; target: TargetRule; text: string;
+  id: string; faction: Faction; name: string; kind: MissionKind; target: TargetRule; text: string; exp?: boolean; leader?: string; once?: boolean;
 }
 
 export const RULES = {
@@ -72,6 +72,11 @@ export const LEADERS: LeaderDef[] = [
   { id: 'oren', faction: 'heg', name: 'Oren Castelar', title: 'Prefeito', comando: 1, intriga: 3, prop: 'monóculo de aço', attitude: 'Paciente como uma armadilha.' },
   { id: 'vexa', faction: 'heg', name: 'Vexa Draum', title: 'Almirante', comando: 3, intriga: 0, prop: 'gola alta de placas', attitude: 'Prefere uma frota a um argumento.' },
   { id: 'ines', faction: 'heg', name: 'Inês Hale', title: 'Comissária', comando: 2, intriga: 1, prop: 'capa de dragonas', attitude: 'Cumpre ordens e conta quem não cumpre.' },
+  // Expansão Sangue Novo
+  { id: 'nadia', faction: 'liga', name: 'Nadia Ferro', title: 'Espiã', comando: 1, intriga: 2, prop: 'capuz e auricular', attitude: 'Nunca dorme duas noites no mesmo porto.', exp: true, ability: 'Missão Mudança: muda o Farol para um sistema vizinho, uma vez por partida.' },
+  { id: 'saul', faction: 'liga', name: 'Saul Brandão', title: 'Engenheiro', comando: 2, intriga: 1, prop: 'óculos de soldador', attitude: 'Remenda cascos com o que houver.', exp: true, ability: 'Estaleiro: o Farol começa com mais 1 nave.' },
+  { id: 'tobias', faction: 'heg', name: 'Tobias Krane', title: 'Inquisidor', comando: 1, intriga: 2, prop: 'colarinho alto e anel de selo', attitude: 'Faz perguntas a que já sabe responder.', exp: true, ability: 'Missão Inquisição: recebe um sinal sempre verdadeiro.' },
+  { id: 'rhea', faction: 'heg', name: 'Rhea Voss', title: 'Caçadora', comando: 3, intriga: 1, prop: 'viseira de mira', attitude: 'Segue rastos que mais ninguém vê.', exp: true, ability: 'Rompe-escudos: quando ataca, o Farol não tem escudo.' },
 ];
 
 export const MISSIONS: MissionDef[] = [
@@ -83,6 +88,13 @@ export const MISSIONS: MissionDef[] = [
   { id: 'interrogatorio', faction: 'heg', name: 'Interrogatório', kind: 'attempt', target: 'none', text: 'Tira mais 1 carta de sonda.' },
   { id: 'repressao', faction: 'heg', name: 'Repressão', kind: 'attempt', target: 'hasHeg', text: 'O sistema fica leal à Hegemonia e a Esperança desce 1.' },
   { id: 'mobilizar', faction: 'heg', name: 'Mobilizar', kind: 'resolve', target: 'none', text: '+2 naves na fila, prontas na próxima ronda.' },
+  // Expansão Sangue Novo
+  { id: 'contrabando', faction: 'liga', name: 'Contrabando', kind: 'attempt', target: 'none', text: '+1 Esperança se a Liga tiver 5 ou mais sistemas leais.', exp: true },
+  { id: 'rotafalsa', faction: 'liga', name: 'Rota falsa', kind: 'attempt', target: 'none', text: 'A Hegemonia lança menos 1 sonda na próxima renovação. Uma vez por partida.', exp: true, once: true },
+  { id: 'mudanca', faction: 'liga', name: 'Mudança', kind: 'attempt', target: 'farolAdj', text: 'O Farol e as suas naves passam para um sistema vizinho ainda não sondado. A Hegemonia fica a saber a região. Uma vez por partida.', exp: true, leader: 'nadia', once: true },
+  { id: 'bloqueio', faction: 'heg', name: 'Bloqueio', kind: 'attempt', target: 'any', text: 'Nenhuma nave da Liga entra ou sai desse sistema até ao fim da próxima ronda.', exp: true },
+  { id: 'patrulha', faction: 'heg', name: 'Patrulha', kind: 'resolve', target: 'none', text: 'Lança já 1 sonda.', exp: true },
+  { id: 'inquisicao', faction: 'heg', name: 'Inquisição', kind: 'attempt', target: 'none', text: 'Recebe um sinal sempre verdadeiro sobre a região do Farol.', exp: true, leader: 'tobias' },
 ];
 
 export const START_SHIPS: Record<string, Partial<Record<Faction, number>>> = {

@@ -10,7 +10,7 @@ import { Sheet, Info } from './kit';
 import { sound } from './sound';
 
 type RV = Extract<SeatView, { mode: 'guerra' | 'livre' }>;
-const blank = (): View => ({ me: 'liga', round: 1, phase: 'command', hope: 0, turn: 'liga', passed: { liga: false, heg: false }, loyalty: Object.fromEntries(SYSTEMS.map(s => [s.id, null])), ships: Object.fromEntries(SYSTEMS.map(s => [s.id, { liga: 0, heg: 0 }])), hiddenLiga: null, farol: null, farolRevealed: false, myOrders: {}, rivalCommitted: 0, sealed: { liga: false, heg: false }, revealed: [], used: {}, leaderAt: {}, pending: null, queue: [], intel: [], log: [], probesLeft: 0, winner: null, winReason: '', decisive: '', stats: {} as any });
+const blank = (): View => ({ me: 'liga', round: 1, phase: 'command', hope: 0, turn: 'liga', passed: { liga: false, heg: false }, loyalty: Object.fromEntries(SYSTEMS.map(s => [s.id, null])), ships: Object.fromEntries(SYSTEMS.map(s => [s.id, { liga: 0, heg: 0 }])), hiddenLiga: null, farol: null, farolRevealed: false, myOrders: {}, rivalCommitted: 0, sealed: { liga: false, heg: false }, revealed: [], used: {}, leaderAt: {}, pending: null, queue: [], intel: [], log: [], probesLeft: 0, winner: null, winReason: '', decisive: '', stats: {} as any, exp: false, roster: { liga: [], heg: [] }, blocked: {}, usedOnce: [], hopeGoal: 6 });
 
 export function teamColor(sv: { mode: string }, team: string) { return TEAMS[team] ? TEAMS[team].color : SEAT_COLORS[Number(team.slice(1)) % SEAT_COLORS.length] ?? '#8a969b'; }
 

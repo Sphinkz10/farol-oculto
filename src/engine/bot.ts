@@ -1,7 +1,7 @@
 // Bot de utilidade. Decide só a partir da View do seu assento (nunca vê o Farol nem as ordens do rival).
 import { Faction, RULES, SYSTEMS, REGIONS } from '../data/regras';
 import {
-  View, Action, ADJ, DIST, LEAD, MIS, FAROL_OPTIONS, leadersOf, reserve, missionTargets, moveSources, activationTargets, opposers,
+  View, Action, ADJ, DIST, LEAD, MIS, FAROL_OPTIONS, leadersOf, reserve, missionsOf, poolOf, missionTargets, moveSources, activationTargets, opposers,
 } from './game';
 
 export type Difficulty = 'cadete' | 'veterano';
@@ -14,7 +14,8 @@ export function belief(v: View): Record<string, number> {
   const w: Record<string, number> = {}; for (const id of FAROL_OPTIONS) w[id] = 1;
   if (v.farol) { for (const id of FAROL_OPTIONS) w[id] = id === v.farol ? 1 : 0; return w; }
   const despisteRounds = new Set(v.log.filter(e => e.kind === 'efeito' && e.text.includes('baralhou')).map(e => e.round));
-  for (const i of v.intel) {
+  const moved = Math.max(-1, ...v.intel.filter(i => i.kind === 'mudanca').map(i => i.round));
+  for (const i of v.intel.filter(i => i.kind === 'sonda' || i.round >= moved && i.kind !== 'mudanca')) {
     if (i.kind === 'sonda' && i.system) w[i.system] = 0;
     if (i.kind === 'varrimento' && i.systems) for (const id of FAROL_OPTIONS) { const inA = i.systems.includes(id); if (inA !== i.hit) w[id] = 0; }
     if (i.kind === 'rastro' && i.systems) for (const id of FAROL_OPTIONS) if (!i.systems.includes(id) || id === i.system) w[id] = 0;
@@ -39,6 +40,13 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Ac
   };
   if (v.winner) return null;
 
+  if (v.phase === 'draft') {
+    if (v.roster[me].length) return null;
+    const pool = poolOf(me).map(l => ({ l, s: (me === 'heg' ? l.comando * 1.5 + l.intriga : l.intriga * 1.2 + l.comando) + r() * (diff === 'cadete' ? 3 : 0.8) })).sort((a, b) => b.s - a.s).map(x => x.l);
+    const pick = pool.slice(0, 3);
+    if (!pick.some(l => l.comando >= 2)) pick[2] = pool.find(l => l.comando >= 2 && !pick.includes(l)) ?? pick[2];
+    return { type: 'draft', faction: me, leaders: pick.map(l => l.id) };
+  }
   if (v.phase === 'farol' && me === 'liga') {
     const opts = FAROL_OPTIONS.map(id => ({ a: id, s: DIST.coroa[id] * 1.2 + r() * 3 }));
     return { type: 'placeFarol', system: pick(opts)! };
@@ -84,18 +92,37 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano'): Ac
 function plan(v: View, r: () => number, diff: Difficulty): Record<string, string> {
   const me = v.me; const o: Record<string, string> = {};
   const rnd = () => (diff === 'cadete' ? r() : 0.5 + r() * 0.5);
+  const avail = new Set(missionsOf(me, v).map(m => m.id));
+  const team = leadersOf(me, v).slice().sort((a, b) => b.intriga - a.intriga || a.comando - b.comando);
+  const free = () => team.filter(l => !Object.values(o).includes(l.id));
+  const put = (mid: string, lid?: string) => { if (lid && avail.has(mid) && !o[mid]) o[mid] = lid; };
   if (me === 'liga') {
     const threat = v.farol ? SYSTEMS.some(s => v.ships[s.id].heg > 0 && DIST[v.farol!][s.id] <= 2) : false;
-    o.propaganda = 'mira';
-    o.sabotagem = 'bento';
-    if (!threat) o[rnd() > 0.55 ? 'despiste' : 'angariar'] = 'ilda';
+    if (threat && avail.has('mudanca') && missionTargets(v, MIS.mudanca).length) put('mudanca', 'nadia');
+    put('propaganda', free()[0]?.intriga ? free()[0].id : undefined);
+    const loyal = SYSTEMS.filter(x => v.loyalty[x.id] === 'liga').length;
+    if (avail.has('contrabando') && loyal >= 5) put('contrabando', free().filter(l => l.intriga > 0).sort((a, b) => a.intriga - b.intriga)[0]?.id);
+    else put('sabotagem', free().find(l => l.intriga > 0)?.id);
     if (diff === 'cadete' && r() < 0.3) delete o.sabotagem;
+    if (!threat) {
+      const last = free().sort((a, b) => b.comando - a.comando)[0];
+      if (last) { const m = last.intriga > 0 ? (avail.has('rotafalsa') && rnd() > 0.7 ? 'rotafalsa' : rnd() > 0.55 ? 'despiste' : 'angariar') : 'angariar'; put(m, last.id); }
+    }
   } else {
     const b = belief(v); const cands = Object.values(b).filter(x => x > 0.02).length;
-    if (v.hope >= 3 && rnd() > 0.4) { /* guarda o Oren para opor-se */ } else if (cands > 1) o.varrimento = 'oren';
-    if (v.probesLeft > 0 && cands > 3 && rnd() > 0.5) o.interrogatorio = 'ines';
-    else if (missionTargets(v, MIS.repressao).length && v.hope > 0 && rnd() > 0.5) o.repressao = 'ines';
-    if (v.round <= 2 && !o.interrogatorio && !o.repressao && rnd() > 0.6) o.mobilizar = 'ines';
+    if (avail.has('inquisicao') && cands > 2) put('inquisicao', 'tobias');
+    const top = free()[0];
+    if (v.hope >= 3 && rnd() > 0.4) { /* guarda o melhor em Intriga para se opor */ } else if (cands > 1 && top?.intriga) put('varrimento', top.id);
+    const sec = free().filter(l => l.intriga > 0).sort((a, b) => a.comando - b.comando)[0];
+    if (v.probesLeft > 0 && cands > 3 && rnd() > 0.5) put('interrogatorio', sec?.id);
+    else if (missionTargets(v, MIS.repressao).length && v.hope > 0 && rnd() > 0.5) put('repressao', sec?.id);
+    const weak = free().sort((a, b) => a.comando - b.comando)[0];
+    if (weak && free().length > 1) {
+      const bestC = Object.entries(b).sort((x, y) => y[1] - x[1])[0];
+      if (avail.has('bloqueio') && weak.intriga > 0 && bestC && bestC[1] > 0.3) put('bloqueio', weak.id);
+      else if (avail.has('patrulha') && v.probesLeft > 0) put('patrulha', weak.id);
+      else if (v.round <= 2 && rnd() > 0.6) put('mobilizar', weak.id);
+    }
   }
   return o;
 }
@@ -108,6 +135,8 @@ function bestMissionTarget(v: View, mid: string): string | null {
       case 'propaganda': return SYSTEMS.find(s => s.id === id)!.pop * 2 + nearestHeg(id);
       case 'sabotagem': return -v.ships[id].heg + (v.farol ? 4 - DIST[v.farol][id] : 0);
       case 'repressao': return SYSTEMS.find(s => s.id === id)!.pop + (v.loyalty[id] === 'liga' ? 2 : 0);
+      case 'mudanca': return nearestHeg(id) * 2 + (SYSTEMS.find(s => s.id === id)!.pop);
+      case 'bloqueio': { const b = belief(v); return [id, ...ADJ[id]].reduce((a, x) => a + (b[x] ?? 0), 0) + (v.ships[id].liga > 0 ? 0.5 : 0); }
       case 'varrimento': { const b = belief(v); const mass = [id, ...ADJ[id]].reduce((a, x) => a + (b[x] ?? 0), 0); return -Math.abs(mass - 0.5) + (mass > 0.9 ? -0.5 : 0); }
       default: return 0;
     }
@@ -122,6 +151,7 @@ function scoreHegMove(v: View, t: string, src: string): number {
   const liga = v.ships[t].liga;
   if (liga > 0) s += n > liga + 1 ? 2 + liga : -3;
   if (src === 'coroa' && n <= 2) s -= 0.6;
+  if (v.loyalty[src] === 'heg' && v.ships[src].heg <= n && (b[t] ?? 0) < 0.25 && v.round < 5) s -= 0.9; // não deixar sistemas leais vazios à mercê da Propaganda
   if (n === 1) s -= 0.5;
   if (v.round >= RULES.maxRounds - 1 && v.hope >= RULES.hopeToWin - 1) s += liga > 0 ? 1 : 0;
   return s;

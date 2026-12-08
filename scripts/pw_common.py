@@ -38,6 +38,10 @@ def step(pg, k=0, shots=None, prefix=None):
         if click(pg, 'Saltar animação', dlg): return True
         if foot.count(): foot.last.click(); return True
         return click(pg, 'Fechar', dlg)
+    if pg.locator('.draft-card').count() and pg.get_by_role('button', name='Confirmar tripulação').count() == 0:
+        for i in [0, 3, 4]: pg.locator('.draft-card').nth(i).click()
+        return click(pg, 'Confirmar tripulação')
+    if click(pg, 'Confirmar tripulação'): return True
     if click(pg, 'Atribuir líderes') or click(pg, 'Revelar missão'): return True
     go = pg.locator('.actions .btn:not(.sec)', has_text='Ir para')
     if go.count() and go.first.is_enabled(): go.first.click(); return True

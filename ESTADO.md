@@ -116,3 +116,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Barra de navegação: Início, Academia, Elenco, Opções.
 - Tutorial: partida de treino guiada (Liga contra bot cadete) com 5 dicas da Lume que destacam a zona certa do ecrã e pausam o bot; lições ilustradas de Equipas, Rotas de Contrato e dados.
 - Prova: `npm test` 20/20; treino jogado até ao fim com as 5 dicas (Playwright 390×844); duelo online repetido sem erros; capturas em `evidencia/v4-*`.
+
+## 2026-12-08 — Expansão Sangue Novo lançada
+- 4 líderes novos com habilidades, 6 missões novas, draft 3 de 5, meta de esperança 7 (ver docs/expansao-sangue-novo.md).
+- Equilíbrio: 49 % Liga em 500 simulações; base inalterada (~51,7 %).
+- Validado: 25/25 testes, partida solo completa pela interface com draft, duelo online sem regressões.
+- Evidência: evidencia/v9-sangue-novo.png

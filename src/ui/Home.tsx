@@ -85,6 +85,11 @@ const LESSONS: { id: string; title: string; line: string; mode?: Mode; body: Rea
     </div>
     <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={24} /><span><b>{t.name}</b> · {t.trait}</span></div>)}</div>
   </> },
+  { id: 'sangue', title: 'Expansão Sangue Novo', line: 'Escolhe 3 de 5 líderes.', mode: 'equipas', body: <>
+    <p>Antes de começar, cada fação escolhe 3 dos seus 5 líderes. Há 4 líderes novos e 6 missões novas.</p>
+    <div className="cast">{LEADERS.filter(l => l.exp).map(l => <div key={l.id} className="cast-card"><PortraitArt id={l.id} size={64} /><b>{l.name.split(' ')[0]}</b><span>{l.ability}</span></div>)}</div>
+    <p className="note">Com a expansão a Liga precisa de 7 de Esperança, a Hegemonia começa com mais 2 naves e lança 3 sondas por ronda.</p>
+  </> },
   { id: 'dados', title: 'Dados e combate', line: 'Como se lê cada lançamento.', body: <>
     <div className="list">
       <div className="it"><span className="k">Missões</span><span>Lanças tantos dados quanto a Intriga do líder. Cada 4, 5 ou 6 é um sucesso. Se o rival se opuser, precisas de mais sucessos do que ele.</span></div>
@@ -110,7 +115,7 @@ function Academia({ tutorialDone, onTraining }: { tutorialDone: boolean; onTrain
       <p className="sec-t">Regras ilustradas</p>
       {LESSONS.map(l => (
         <button key={l.id} className="lesson" onClick={() => setOpen(l.id)}>
-          <span className="ic">{l.id === 'farol' ? <><TeamEmblem team="liga" size={22} /><TeamEmblem team="heg" size={22} /></> : l.id === 'rotas' ? <><TeamEmblem team="cor" size={22} /><TeamEmblem team="mer" size={22} /></> : <span className="die hit">6</span>}</span>
+          <span className="ic">{l.id === 'sangue' ? <PortraitArt id="nadia" size={36} /> : l.id === 'farol' ? <><TeamEmblem team="liga" size={22} /><TeamEmblem team="heg" size={22} /></> : l.id === 'rotas' ? <><TeamEmblem team="cor" size={22} /><TeamEmblem team="mer" size={22} /></> : <span className="die hit">6</span>}</span>
           <span className="tx"><b>{l.title}</b></span>
         </button>
       ))}
@@ -132,7 +137,7 @@ function Elenco() {
           <div className="cast">{LEADERS.filter(l => l.faction === f).map(l => (
             <button key={l.id} className="cast-card" onClick={() => setSel(l.id)}>
               <PortraitArt id={l.id} size={86} />
-              <b>{l.name.split(' ')[0]}</b><span>{l.title}</span>
+              <b>{l.name.split(' ')[0]}</b><span>{l.title}{l.exp ? ' · novo' : ''}</span>
               <span className="bars"><i style={{ width: `${l.comando * 33}%` }} /><i className="b" style={{ width: `${l.intriga * 33}%` }} /></span>
             </button>))}</div>
         </div>
@@ -143,7 +148,7 @@ function Elenco() {
       <div className="list">{Object.entries(TEAMS).map(([k, t]) => <div key={k} className="it"><TeamEmblem team={k} size={28} /><span style={{ flex: 1 }}><b>{t.name}</b></span><Info title={t.name}>{t.trait}</Info></div>)}</div>
       {S && <Sheet title={S.name} onClose={() => setSel(null)}>
         <div className="cast-detail"><PortraitArt id={S.id} size={150} />
-          <div className="kv"><span>Cargo</span><b>{S.title}</b><span>Comando</span><b>{S.comando} · dados em combate</b><span>Intriga</span><b>{S.intriga} · dados em missões</b><span>Adereço</span><b>{S.prop}</b></div></div>
+          <div className="kv"><span>Cargo</span><b>{S.title}</b><span>Comando</span><b>{S.comando}</b><span>Intriga</span><b>{S.intriga}</b>{S.ability && <><span>Habilidade</span><b>{S.ability}</b></>}</div></div>
         <p className="lead-in">{S.attitude}</p>
       </Sheet>}
     </div>
