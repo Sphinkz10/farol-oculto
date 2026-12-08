@@ -12,10 +12,11 @@ import { sound } from './sound';
 import { Home, Tab, Story } from './Home';
 import { ModeArt } from './scenes';
 import { MapThumb } from './MapThumb';
-import { MapKind, MAP_KINDS } from '../data/mapas';
+import { MapKind, MAP_KINDS, parseGalaxyCode, galaxyCode, formatCode, generateMap } from '../data/mapas';
+import { savedGalaxies } from './galaxias';
 import { CosmosSky, ThemeId, THEMES } from './cosmos';
 
-type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
+type Screen = { k: 'menu' } | { k: 'friends' } | { k: 'mode'; friends: boolean; galaxy?: number | null } | { k: 'join'; code?: string } | { k: 'solo' } | { k: 'room' };
 interface Solo { match: Match; seat: number; settings: Settings; coach?: boolean }
 const SK = 'farol-solo-v2';
 const loadSolo = (): Solo | null => { try { const s = localStorage.getItem(SK); return s ? JSON.parse(s) : null; } catch { return null; } };
@@ -25,7 +26,8 @@ const hosted = !/claude/.test(location.hostname);
 
 export default function App() {
   const invite = inviteCode();
-  const [screen, setScreen] = useState<Screen>(invite ? { k: 'join', code: invite } : { k: 'menu' });
+  const sharedGalaxy = useMemo(() => { const q = new URLSearchParams(location.search).get('galaxia'); return q ? parseGalaxyCode(q) : null; }, []);
+  const [screen, setScreen] = useState<Screen>(invite ? { k: 'join', code: invite } : sharedGalaxy !== null ? { k: 'mode', friends: false, galaxy: sharedGalaxy } : { k: 'menu' });
   const [solo, setSolo] = useState<Solo | null>(() => loadSolo());
   const [settings, setSettings] = useState<Settings>(() => loadSolo()?.settings ?? { diff: 'veterano', brief: false, sound: true });
   const net = useNet(hosted);
@@ -40,13 +42,13 @@ export default function App() {
   useEffect(() => { if (net.room && screen.k === 'join') setScreen({ k: 'room' }); }, [net.room]);
   useEffect(() => { if (net.gone && (screen.k === 'room' || screen.k === 'join')) { setScreen({ k: 'join' }); } }, [net.gone]);
   useEffect(() => { document.body.className = 'f-liga'; }, [screen.k]);
-  const go = (s: Screen) => { sound.unlock(); setScreen(s); if (s.k === 'menu' && hosted && location.pathname !== '/') history.replaceState(null, '', '/'); };
+  const go = (s: Screen) => { sound.unlock(); setScreen(s); if (location.search.includes('galaxia=')) history.replaceState(null, '', location.pathname); if (s.k === 'menu' && hosted && location.pathname !== '/') history.replaceState(null, '', '/'); };
   useEffect(() => { if (screen.k === 'room' && net.room && hosted && location.pathname !== `/s/${net.room.code}`) history.replaceState(null, '', `/s/${net.room.code}`); }, [screen.k, net.room?.code]);
 
-  const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings, coach = false, exp = false, map: MapKind = 'aleatorio') => {
+  const startSolo = (mode: Mode, layout: string, mySeat: number, s: Settings, coach = false, exp = false, map: MapKind = 'aleatorio', galaxy: number | null = null) => {
     const L = MODES[mode].layouts.find(l => l.id === layout)!;
     const seats: Seat[] = L.teams.map((team, i) => ({ name: i === mySeat ? 'Tu' : `Bot ${i + 1}`, bot: i !== mySeat, team }));
-    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff, { exp: exp && !coach, map: coach ? 'classico' : map }), seat: mySeat, settings: s, coach };
+    const sv: Solo = { match: createMatch(mode, seats, (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0, coach ? 'cadete' : s.diff, { exp: exp && !coach, map: coach ? 'classico' : map, mapSeed: galaxy }), seat: mySeat, settings: s, coach };
     setSolo(sv); saveSolo(sv); setSettings(s); go({ k: 'solo' });
   };
 
@@ -54,7 +56,7 @@ export default function App() {
   const soloLive = solo && !winnerOf(solo.match) ? solo : null;
   const resume = net.room && savedRoom() ? { label: `Sala ${net.room.code}`, detail: net.room.status === 'playing' ? `${MODES[net.room.mode].name} · partida a decorrer` : `${MODES[net.room.mode].name} · à espera de jogadores`, go: () => go({ k: 'room' }) }
     : soloLive ? { label: soloLive.coach ? 'Partida de treino' : `${MODES[soloLive.match.mode].name} contra bots`, detail: `Ronda ${soloLive.match.mode === 'equipas' ? soloLive.match.farol!.round : soloLive.match.rotas!.round} de 6`, go: () => go({ k: 'solo' }) } : null;
-  if (screen.k === 'menu' && !storySeen && !invite) body = <Story onDone={closeStory} onTrain={() => { closeStory(); try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }} />;
+  if (screen.k === 'menu' && !storySeen && !invite && sharedGalaxy === null) body = <Story onDone={closeStory} onTrain={() => { closeStory(); try { localStorage.removeItem('farol-coach'); } catch { /* */ } startSolo('equipas', '1x1', 0, settings, true); }} />;
   else if (screen.k === 'menu') body = <Home tab={tab} setTab={setTab} resume={resume} online={hosted && net.online !== 'unavailable'} tutorialDone={tutorialDone}
     settings={settings} setSettings={s => { setSettings(s); if (solo) { const n = { ...solo, settings: s }; setSolo(n); saveSolo(n); } }}
     theme={theme} setTheme={setTheme}
@@ -64,8 +66,8 @@ export default function App() {
     version={(import.meta as any).env?.VITE_APP_VERSION ?? 'web'} />;
   else if (screen.k === 'friends') body = <FriendsHub onBack={() => go({ k: 'menu' })} onCreate={() => go({ k: 'mode', friends: true })} err={net.err} online={net.online}
     onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); setScreen({ k: 'join', code }); }} />;
-  else if (screen.k === 'mode') body = <ModeScreen friends={screen.friends} settings={settings} onBack={() => go({ k: 'menu' })}
-    onSolo={startSolo} onCreate={(mode, layout, diff, name, exp, map) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name, exp, map }); go({ k: 'room' }); }} />;
+  else if (screen.k === 'mode') body = <ModeScreen key={`${screen.friends}-${screen.galaxy ?? ''}`} initialGalaxy={screen.galaxy} friends={screen.friends} settings={settings} onBack={() => go({ k: 'menu' })}
+    onSolo={startSolo} onCreate={(mode, layout, diff, name, exp, map, galaxy) => { rememberName(name); net.send({ t: 'create', mode, layout, diff, name, exp, map, mapSeed: galaxy }); go({ k: 'room' }); }} />;
   else if (screen.k === 'join') body = <JoinScreen code={screen.code} err={net.gone ? 'Essa sala já não existe. Pede um convite novo.' : net.err} online={net.online} onBack={() => go({ k: 'menu' })}
     onJoin={(code, name) => { rememberName(name); net.send({ t: 'join', code, name }); }} />;
   else if (screen.k === 'solo' && solo) body = <SoloGame key={solo.match.seed} solo={solo} settings={settings} onCoachDone={finishTutorial}
@@ -106,10 +108,11 @@ function FriendsHub({ onBack, onCreate, onJoin, err, online }: { onBack: () => v
 }
 
 // ================= Escolha de modo =================
-function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: boolean; settings: Settings; onBack: () => void; onSolo: (m: Mode, l: string, seat: number, s: Settings, coach?: boolean, exp?: boolean, map?: MapKind) => void; onCreate: (m: Mode, l: string, d: Settings['diff'], name: string, exp: boolean, map: MapKind) => void }) {
+function ModeScreen({ friends, settings, onBack, onSolo, onCreate, initialGalaxy }: { friends: boolean; settings: Settings; onBack: () => void; onSolo: (m: Mode, l: string, seat: number, s: Settings, coach?: boolean, exp?: boolean, map?: MapKind, galaxy?: number | null) => void; onCreate: (m: Mode, l: string, d: Settings['diff'], name: string, exp: boolean, map: MapKind, galaxy: number | null) => void; initialGalaxy?: number | null }) {
   const [exp, setExp] = useState(false);
-  const [map, setMapKind] = useState<MapKind>(() => { try { return (localStorage.getItem('farol-mapa') as MapKind) || 'aleatorio'; } catch { return 'aleatorio'; } });
-  const pickMap = (k: MapKind) => { setMapKind(k); sound.select(); try { localStorage.setItem('farol-mapa', k); } catch { /* */ } };
+  const [map, setMapKind] = useState<MapKind>(() => { if (initialGalaxy != null) return 'aleatorio'; try { return (localStorage.getItem('farol-mapa') as MapKind) || 'aleatorio'; } catch { return 'aleatorio'; } });
+  const [galaxy, setGalaxy] = useState<number | null>(initialGalaxy ?? null);
+  const pickMap = (k: MapKind, g: number | null) => { setMapKind(k); setGalaxy(g); sound.select(); try { localStorage.setItem('farol-mapa', k); } catch { /* */ } };
   const [mode, setMode] = useState<Mode>('equipas');
   const [layout, setLayout] = useState<Record<Mode, string>>({ equipas: '1x1', guerra: '4x1', livre: '4' });
   const [seat, setSeat] = useState(0);
@@ -136,7 +139,7 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: 
         {!friends && mode !== 'livre' && <div className="field"><div className="lbl">O teu lado</div>
           <div className="seg wrap" role="group">{myTeams.map(t => <button key={t} aria-pressed={L.teams[seat] === t} onClick={() => setSeat(L.teams.indexOf(t))}>{mode === 'guerra' ? TEAMS[t].name : t === 'liga' ? 'Liga Livre' : 'Hegemonia'}</button>)}</div>
         </div>}
-        <MapPicker value={map} onChange={pickMap} />
+        <MapPicker value={map} galaxy={galaxy} onChange={pickMap} />
         {mode === 'equipas' && <div className="exp-toggle"><Toggle label="Expansão Sangue Novo" hint="" on={exp} onChange={setExp} /></div>}
         <button className="linkish" onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Menos opções' : 'Mais opções: bots, som e animações'}</button>
         {more && <div className="field" style={{ display: 'grid', gap: 8 }}>
@@ -145,8 +148,8 @@ function ModeScreen({ friends, settings, onBack, onSolo, onCreate }: { friends: 
           <Toggle label="Som" hint="Efeitos e ambiente da ponte" on={s.sound} onChange={v => setS({ ...s, sound: v })} />
         </div>}
       </div>
-      {friends ? <button className="btn wide" disabled={!name.trim()} onClick={() => onCreate(mode, layout[mode], s.diff, name.trim(), exp && mode === 'equipas', map)}>{name.trim() ? 'Criar sala' : 'Escreve o teu nome'}</button>
-        : <button className="btn wide" onClick={() => onSolo(mode, layout[mode], seat, s, false, exp && mode === 'equipas', map)}>Começar · {L.label}</button>}
+      {friends ? <button className="btn wide" disabled={!name.trim()} onClick={() => onCreate(mode, layout[mode], s.diff, name.trim(), exp && mode === 'equipas', map, galaxy)}>{name.trim() ? 'Criar sala' : 'Escreve o teu nome'}</button>
+        : <button className="btn wide" onClick={() => onSolo(mode, layout[mode], seat, s, false, exp && mode === 'equipas', map, galaxy)}>Começar · {L.label}</button>}
     </section>
   );
 }
@@ -189,7 +192,7 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
       <div className="bar"><button className="icon-btn" onClick={onLeave} aria-label="Sair da sala">{Icon.back}</button><h2>Sala {room.code}</h2><span /></div>
       <div className="form">
         <div className="console">
-          <div className="c-head"><h3>{MODES[room.mode].name} · {L.label}</h3>{room.exp && room.mode === 'equipas' && <span className="chip liga">Sangue Novo</span>}<span className="chip">{MAP_KINDS.find(k => k.id === (room.map ?? 'aleatorio'))!.name}</span><div className="meta">{host && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setSetup(true)}>Mudar</button>}<Info title={MODES[room.mode].name}><p>{MODES[room.mode].win}</p><p className="lead-in">Ao vivo: todos jogam ao mesmo tempo. Se a ligação cair, voltas ao mesmo lugar.</p></Info></div></div>
+          <div className="c-head"><h3>{MODES[room.mode].name} · {L.label}</h3>{room.exp && room.mode === 'equipas' && <span className="chip liga">Sangue Novo</span>}<span className="chip">{room.map === 'aleatorio' || !room.map ? (room.mapSeed != null ? formatCode(galaxyCode(room.mapSeed)) : 'Galáxia nova') : MAP_KINDS.find(k => k.id === room.map)!.name}</span><div className="meta">{host && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setSetup(true)}>Mudar</button>}<Info title={MODES[room.mode].name}><p>{MODES[room.mode].win}</p><p className="lead-in">Ao vivo: todos jogam ao mesmo tempo. Se a ligação cair, voltas ao mesmo lugar.</p></Info></div></div>
           <div className="invite"><span className="lnk">{link.replace(/^https?:\/\//, '')}</span><button className="btn sm" onClick={copy}>{copied ? 'Copiado' : 'Copiar convite'}</button></div>
         </div>
         {teams.map(t => (
@@ -219,26 +222,42 @@ function RoomScreen({ room, err, online, send, onLeave }: { room: PubRoom; err: 
     </section>
   );
 }
-function MapPicker({ value, onChange }: { value: MapKind; onChange: (k: MapKind) => void }) {
+function MapPicker({ value, galaxy, onChange }: { value: MapKind; galaxy: number | null; onChange: (k: MapKind, galaxy: number | null) => void }) {
   const cur = MAP_KINDS.find(k => k.id === value)!;
+  const [saved] = useState(savedGalaxies);
+  const [typing, setTyping] = useState(false); const [raw, setRaw] = useState('');
+  const parsed = parseGalaxyCode(raw);
+  const chosen = useMemo(() => (galaxy !== null ? generateMap(galaxy) : null), [galaxy]);
+  const choices = [...new Set([...(galaxy !== null ? [galaxy] : []), ...saved.map(g => g.seed)])];
   return (
     <div className="field"><div className="lbl">Mapa</div>
       <div className="map-pick" role="group" aria-label="Mapa">{MAP_KINDS.map(k => (
-        <button key={k.id} className="map-card" aria-pressed={value === k.id} onClick={() => onChange(k.id)}>
-          <MapThumb kind={k.id} /><b>{k.name}</b>
+        <button key={k.id} className="map-card" aria-pressed={value === k.id} onClick={() => onChange(k.id, k.id === 'aleatorio' ? galaxy : null)}>
+          <MapThumb kind={k.id} map={k.id === 'aleatorio' && chosen ? chosen : undefined} /><b>{k.id === 'aleatorio' && chosen ? formatCode(galaxyCode(galaxy!)) : k.name}</b>
         </button>))}</div>
-      <p className="map-line">{cur.line}</p>
+      {value === 'aleatorio' ? <>
+        <div className="gal-row" role="group" aria-label="Que galáxia">
+          <button className="gal-chip" aria-pressed={galaxy === null} onClick={() => onChange('aleatorio', null)}>Surpresa</button>
+          {choices.map(seed => <button key={seed} className="gal-chip" aria-pressed={galaxy === seed} onClick={() => onChange('aleatorio', seed)}>{formatCode(galaxyCode(seed))}</button>)}
+          <button className="gal-chip ghost" aria-expanded={typing} onClick={() => setTyping(!typing)}>Tenho um código</button>
+        </div>
+        {typing && <div className="gal-code">
+          <input className="inp" value={raw} maxLength={9} autoCapitalize="characters" spellCheck={false} placeholder="Ex.: K7Q-2M4P" aria-label="Código da galáxia" onChange={e => setRaw(e.target.value)} />
+          <button className="btn sm" disabled={parsed === null} onClick={() => { onChange('aleatorio', parsed); setTyping(false); setRaw(''); }}>Usar</button>
+        </div>}
+        <p className="map-line">{galaxy === null ? cur.line : 'Esta galáxia volta sempre igual. No fim da partida podes partilhá-la.'}</p>
+      </> : <p className="map-line">{cur.line}</p>}
     </div>
   );
 }
 function SetupSheet({ room, onClose, send }: { room: PubRoom; onClose: () => void; send: (m: object) => void }) {
-  const [mode, setMode] = useState<Mode>(room.mode); const [layout, setLayout] = useState(room.layout); const [exp, setExp] = useState(!!room.exp); const [map, setMapKind] = useState<MapKind>(room.map ?? 'aleatorio');
+  const [mode, setMode] = useState<Mode>(room.mode); const [layout, setLayout] = useState(room.layout); const [exp, setExp] = useState(!!room.exp); const [map, setMapKind] = useState<MapKind>(room.map ?? 'aleatorio'); const [galaxy, setGalaxy] = useState<number | null>(room.mapSeed ?? null);
   const L = MODES[mode].layouts.find(l => l.id === layout) ?? MODES[mode].layouts[0];
   return (
-    <Sheet title="Modo e lugares" onClose={onClose} foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" onClick={() => { send({ t: 'setup', mode, layout: L.id, exp: exp && mode === 'equipas', map }); onClose(); }}>Aplicar</button></>} two>
+    <Sheet title="Modo e lugares" onClose={onClose} foot={<><button className="btn sec" onClick={onClose}>Cancelar</button><button className="btn" onClick={() => { send({ t: 'setup', mode, layout: L.id, exp: exp && mode === 'equipas', map, mapSeed: map === 'aleatorio' ? galaxy : null }); onClose(); }}>Aplicar</button></>} two>
       <div className="opts">{(Object.keys(MODES) as Mode[]).map(m => <button key={m} className="opt" aria-pressed={mode === m} onClick={() => { setMode(m); setLayout(MODES[m].layouts[0].id); }}><ModeIcon m={m} /><span className="tx"><b>{MODES[m].name}</b></span></button>)}</div>
       <div className="seg wrap">{MODES[mode].layouts.map(l => <button key={l.id} aria-pressed={L.id === l.id} onClick={() => setLayout(l.id)}>{l.label}</button>)}</div>
-      <MapPicker value={map} onChange={setMapKind} />
+      <MapPicker value={map} galaxy={galaxy} onChange={(k, g) => { setMapKind(k); setGalaxy(g); }} />
       {mode === 'equipas' && <Toggle label="Expansão Sangue Novo" hint="" on={exp} onChange={setExp} />}
     </Sheet>
   );

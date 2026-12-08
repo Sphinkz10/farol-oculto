@@ -129,3 +129,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Equilíbrio medido entre 45 e 55 % para a Liga em todos os mapas, com e sem expansão.
 - Validado: 30/30 testes, partidas completas pela interface na Nebulosa e numa Galáxia nova, duelo online numa Galáxia nova com reconexão e desforra.
 - Evidência: evidencia/v10-mapas.png
+
+## 2026-12-08 — Partilhar galáxias
+- Código de 7 letras por Galáxia nova; Guardar e Partilhar no fim da partida (Farol e Rotas); "Surpresa", galáxias guardadas e "Tenho um código" no seletor; link /?galaxia=CÓDIGO.
+- Salas guardam a galáxia escolhida (mapSeed) e as desforras repetem-na.
+- Validado: 31/31 testes, partida completa → guardar → código → link noutro aparelho dá o mesmo mapa; servidor cria a partida na galáxia pedida; duelo online sem regressões.
+- Evidência: evidencia/v11-partilhar-galaxia.png

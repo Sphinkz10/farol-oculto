@@ -94,6 +94,21 @@ const CAPITALS = [
 ];
 
 const W = 360, H = 540;
+
+// ---------- códigos de galáxia: a semente em 7 letras fáceis de ditar ----------
+const ALPHA = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // sem 0/O, 1/I
+export function galaxyCode(seed: number): string {
+  let n = seed >>> 0, out = '';
+  for (let i = 0; i < 7; i++) { out = ALPHA[n % 32] + out; n = Math.floor(n / 32); }
+  return out;
+}
+export function parseGalaxyCode(raw: string): number | null {
+  const c = raw.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/I/g, '1');
+  if (c.length !== 7 || [...c].some(ch => !ALPHA.includes(ch))) return null;
+  const n = [...c].reduce((a, ch) => a * 32 + ALPHA.indexOf(ch), 0);
+  return n <= 0xffffffff ? n : null;
+}
+export const formatCode = (code: string) => `${code.slice(0, 3)}-${code.slice(3)}`;
 function rng(seed: number) { let t = seed >>> 0; return () => { t = (t + 0x6d2b79f5) >>> 0; let r = Math.imul(t ^ (t >>> 15), t | 1); r ^= r + Math.imul(r ^ (r >>> 7), r | 61); return ((r ^ (r >>> 14)) >>> 0) / 4294967296; }; }
 const key = (a: string, b: string) => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
@@ -176,7 +191,7 @@ function tryLayout(seed: number, layout: Layout, r: () => number): MapDef | null
       const look = s.id === 'coroa' ? { ...cap, ring: true, bands: 3 } : pool.pop()!;
       return { ...s, x: Math.round(pts[s.id].x), y: Math.round(pts[s.id].y), name: look.name, lore: look.lore, hue: look.hue, ring: !!look.ring, bands: look.bands ?? 2 };
     });
-    return { id: `galaxia-${seed >>> 0}`, kind: 'aleatorio', name: `Galáxia ${(seed >>> 0) % 1000}`, layout, systems, routes: edges };
+    return { id: `galaxia-${seed >>> 0}`, kind: 'aleatorio', name: `Galáxia ${formatCode(galaxyCode(seed))}`, layout, systems, routes: edges };
   }
   return null;
 }
@@ -219,9 +234,10 @@ function assignRoles(ids: string[], edges: [string, string][], layout: Layout, r
   return null;
 }
 
-export function mapFor(kind: MapKind | undefined, seed: number): MapDef {
+/** Semente própria do mapa: com um código de galáxia, a mesma galáxia volta sempre. */
+export function mapFor(kind: MapKind | undefined, seed: number, mapSeed?: number | null): MapDef {
   if (kind === 'nebulosa') return NEBULOSA;
-  if (kind === 'aleatorio') return generateMap(seed);
+  if (kind === 'aleatorio') return generateMap(mapSeed ?? seed);
   return CLASSIC;
 }
 

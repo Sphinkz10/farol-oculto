@@ -442,3 +442,16 @@ body { background: #17325a; }
 .map-card:focus-visible { outline: 3px solid #91E6DD; outline-offset: 2px; }
 .map-thumb { width: 100%; max-width: 74px; aspect-ratio: 2 / 3; display: block; }
 .map-line { margin: 8px 2px 0; font-size: 13px; color: var(--mut, #9fb3c8); }
+.gal-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gal-chip { padding: 7px 12px; border-radius: 999px; border: 2px solid var(--line, #2d4766); background: var(--s2, #1a2c44); color: inherit; font: inherit; font-weight: 800; font-size: 13px; letter-spacing: .02em; cursor: pointer; }
+.gal-chip[aria-pressed="true"] { border-color: #91E6DD; color: #91E6DD; }
+.gal-chip.ghost { border-style: dashed; color: var(--mut, #9fb3c8); }
+.gal-chip:focus-visible { outline: 3px solid #91E6DD; outline-offset: 2px; }
+.gal-code { display: flex; gap: 8px; margin-top: 8px; }
+.gal-code .inp { flex: 1; text-transform: uppercase; letter-spacing: .12em; font-weight: 800; }
+.galaxy-share { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; margin: 4px 0 12px; padding: 10px 12px; border-radius: 16px; background: var(--s2, #1a2c44); border: 2px solid var(--line, #2d4766); }
+.galaxy-share .map-thumb { max-width: 44px; }
+.gs-tx { display: grid; line-height: 1.2; }
+.gs-tx span { font-size: 12px; color: var(--mut, #9fb3c8); }
+.gs-tx b { font-size: 17px; letter-spacing: .06em; white-space: nowrap; }
+.gs-btns { display: flex; gap: 6px; }

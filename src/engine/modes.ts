@@ -40,7 +40,7 @@ export const MODES: Record<Mode, { name: string; line: string; win: string; layo
 };
 
 export interface Match {
-  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; exp?: boolean; map?: MapKind;
+  mode: Mode; version: string; seed: number; seats: Seat[]; diff: Difficulty; exp?: boolean; map?: MapKind; mapSeed?: number | null;
   farol?: GameState; owners?: Record<string, number>; partial?: Record<number, Record<string, string>>;
   rotas?: CState;
 }
@@ -65,9 +65,9 @@ function owners(seats: Seat[], roster?: Record<Faction, string[]>): Record<strin
   return o;
 }
 
-export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind } = {}): Match {
-  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, exp: !!opts.exp && mode === 'equipas', map: opts.map ?? 'classico' };
-  const map = mapFor(m.map, seed);
+export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind; mapSeed?: number | null } = {}): Match {
+  const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, exp: !!opts.exp && mode === 'equipas', map: opts.map ?? 'classico', mapSeed: opts.map === 'aleatorio' ? opts.mapSeed ?? null : null };
+  const map = mapFor(m.map, seed, m.mapSeed);
   if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp, map }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
   else m.rotas = newContracts(mode, seed, seats.map(s => s.team), seats.map(s => s.name), map);
   return normalizeBotOwners(m);

@@ -5,6 +5,7 @@ import { View, GameEvent, Action, LEAD, MIS, leadersOf, poolOf, missionsOf, rese
 import { belief } from '../engine/bot';
 import { SeatView } from '../engine/modes';
 import { GalaxyMap } from './Map';
+import { GalaxyShare } from './MapThumb';
 import { Portrait, Lume, Icon, Emblem } from './art';
 import { Sheet, Toggle, Info } from './kit';
 import { sound } from './sound';
@@ -447,6 +448,7 @@ function End({ view, me, onRematch, onExit }: { view: View; me: Faction; onRemat
           {rows.map(([lab, k]) => <React.Fragment key={k}><b className="l">{view.stats.liga[k]}</b><span className="c">{lab}</span><b className="rr">{view.stats.heg[k]}</b></React.Fragment>)}
         </div>
       </div>
+      <GalaxyShare map={view.map} />
       <div className="actions"><button className="btn sec" onClick={onExit}>Menu</button><button className="btn" onClick={onRematch}>Desforra</button></div>
     </section>
   );

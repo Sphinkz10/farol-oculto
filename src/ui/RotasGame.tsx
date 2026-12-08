@@ -6,6 +6,7 @@ import { View } from '../engine/game';
 import { CAction, C_RULES, TEAMS, SEAT_COLORS } from '../engine/contratos';
 import { SeatView, teamLabel } from '../engine/modes';
 import { GalaxyMap } from './Map';
+import { GalaxyShare } from './MapThumb';
 import { Lume, Icon } from './art';
 import { Sheet, Info } from './kit';
 import { sound } from './sound';
@@ -52,7 +53,8 @@ export function RotasGame({ sv, act, onPause, onRematch, onExit }: { sv: RV; act
             {v.standings.map((s, i) => <div key={s.team} className="c-head"><span className="chip" style={{ background: teamColor(sv, s.team) }}>{i + 1}.º</span><b style={{ fontSize: 15 }}>{name(s.team)}{s.team === sv.team ? ' (tu)' : ''}</b><span className="meta"><span className="chip">{s.points} pts</span><span className="chip">{s.deliveries} entregas</span></span></div>)}
           </div>
         </div>
-        <div className="actions"><button className="btn sec" onClick={onExit}>Menu</button><button className="btn" onClick={onRematch}>Desforra</button></div>
+        <GalaxyShare map={v.map} />
+      <div className="actions"><button className="btn sec" onClick={onExit}>Menu</button><button className="btn" onClick={onRematch}>Desforra</button></div>
       </section>
     );
   }

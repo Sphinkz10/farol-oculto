@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateMap, NEBULOSA, CLASSIC, connected, topo, rollStorm, hegReach, mapFor } from '../src/data/mapas';
+import { galaxyCode, parseGalaxyCode, generateMap, NEBULOSA, CLASSIC, connected, topo, rollStorm, hegReach, mapFor } from '../src/data/mapas';
 import { createMatch, applyMatch, botStep, winnerOf, viewMatch } from '../src/engine/modes';
 import { SYSTEMS } from '../src/data/regras';
 
@@ -50,5 +50,17 @@ describe('mapas', () => {
     delete (m.farol as any).map; delete (m.farol as any).closed;
     const st = botStep(m)!; const n = applyMatch(m, st.seat, st.action);
     expect((viewMatch(n, 0) as any).v.map.id).toBe('classico');
+  });
+  it('o código da galáxia guarda a semente e repete o mapa', () => {
+    for (const seed of [0, 1, 31, 123456, 2 ** 31 - 1, 0xffffffff]) {
+      const c = galaxyCode(seed); expect(c).toHaveLength(7); expect(parseGalaxyCode(c)).toBe(seed);
+      expect(parseGalaxyCode(`${c.slice(0, 3)}-${c.slice(3)}`.toLowerCase())).toBe(seed);
+    }
+    expect(parseGalaxyCode('ABC')).toBeNull(); expect(parseGalaxyCode('ZZZZZZZ')).toBeNull();
+    const seats = [{ name: 'a', bot: true, team: 'liga' }, { name: 'b', bot: true, team: 'heg' }];
+    const a = createMatch('equipas', seats, 1, 'veterano', { map: 'aleatorio', mapSeed: 999 });
+    const b = createMatch('equipas', seats, 2, 'veterano', { map: 'aleatorio', mapSeed: 999 });
+    expect(a.farol!.map).toEqual(b.farol!.map);
+    expect(createMatch('equipas', seats, 3, 'veterano', { map: 'aleatorio' }).farol!.map!.id).not.toBe(a.farol!.map!.id);
   });
 });
