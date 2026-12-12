@@ -181,3 +181,9 @@ Fuga verificada = Farol na vista da Hegemonia antes de revelado, ordens de outro
 - Agora a app Capacitor abre o jogo a partir do site (`server.url`); se não houver rede, abre a cópia guardada no APK (`errorPath`). Cada publicação no Railway chega à app na próxima vez que é aberta.
 - O APK só se recompila quando muda a parte nativa (config, ícones, assinatura). A casca identifica-se no user agent (`FarolOcultoApp/N`); se houver casca nova, o Início mostra «Atualizar», que descarrega pelo GitHub (abre no navegador do telemóvel).
 - Quem tem uma versão antiga tem de instalar o APK novo uma última vez.
+
+## 2026-12-12 — Fatia vertical da Fuga do Farol
+- Brainstorm com o Rui e documento de design: https://claude.ai/artifact/DF1MVvijxHwmAeGAEyVaTm
+- Fatia jogável no Início («A Fuga do Farol»): mapa de setores, 14 cartas, objetivos aguentar/saída, 6 encontros, tripulação com moral e ferimentos, mercado, estaleiro, o Caçador que aprende, cenas de salto e de combate. Detalhes em `docs/fuga.md`.
+- Provas: 50 testes; `scripts/sim-fuga.ts` (46% de fugas ganhas pelo bot); `scripts/fuga.py` percorre uma fuga inteira no ecrã a 390×844 e 360×640 sem erros; capturas em `evidencia/fuga/`.
+- Arte: provisória (vetorial). A geração por IA no Figma gasta créditos; à espera de autorização do Rui.

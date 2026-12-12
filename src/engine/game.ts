@@ -6,6 +6,7 @@ import {
 import { MapDef, CLASSIC, topo, rollStorm } from '../data/mapas';
 import { PLANS, PLAN_REWARD, traitOf, TRAITS } from '../data/regras';
 import { RoundStats, blankRS, PLAN, planDone, controls, withTrait } from './planos';
+import { cardOf, upgraded, TRUQUES } from '../data/cartas';
 
 export type Phase = 'draft' | 'farol' | 'assign' | 'command' | 'oppose' | 'end';
 export type Vis = 'all' | Faction;
@@ -16,6 +17,20 @@ export interface GameEvent {
   seq: number; round: number; vis: Vis; kind: string; text: string; faction?: Faction;
   system?: string; from?: string; combat?: { system: string; attacker: Faction; rounds: CombatRound[]; winner: Faction | null; farol: boolean; start?: { att: number; def: number } };
   roll?: { att: number[]; def: number[] | null; ok: boolean };
+  /** Líderes da Liga presentes num combate (a Fuga usa isto para os ferimentos). */
+  who?: string[]; card?: string;
+}
+/** Partida dentro de uma Fuga: objetivo, baralho e o que o Caçador aprendeu. */
+export interface FugaCfg {
+  maxRounds: number; objective: 'aguentar' | 'saida'; exit?: string;
+  deck: string[]; energyMax: number; draw: number;
+  counters: string[]; rank: number; moral?: Record<string, 'alta' | 'normal' | 'baixa'>;
+  /** Sondas extra da Hegemonia por ronda (e logo no início). */
+  probes?: number;
+}
+export interface FugaState extends FugaCfg {
+  hand: string[]; pile: string[]; discard: string[]; energy: number;
+  echo: string | null; echoSig: string | null; ghost: boolean; ambush: number; cascoGain: number; eclipse: boolean; cancelled: boolean; played: string[];
 }
 export interface QueueItem { faction: Faction; count: number; ready: number }
 export interface Pending { faction: Faction; mission: string; leader: string; target: string | null }
@@ -41,6 +56,7 @@ export interface GameState {
   map?: MapDef; closed?: string[];
   /** Regras v2 (ausentes em partidas antigas). */
   plans?: Record<Faction, string[]>; planDeck?: Record<Faction, string[]>; plansDone?: Record<Faction, string[]>; rs?: Record<Faction, RoundStats>;
+  fuga?: FugaState;
 }
 
 export type Action =
@@ -50,7 +66,8 @@ export type Action =
   | { id?: string; type: 'activate'; faction: Faction; leader: string; target: string; source: string; count?: number }
   | { id?: string; type: 'reveal'; faction: Faction; mission: string; target?: string | null }
   | { id?: string; type: 'oppose'; faction: Faction; leader: string | null }
-  | { id?: string; type: 'pass'; faction: Faction };
+  | { id?: string; type: 'pass'; faction: Faction }
+  | { id?: string; type: 'card'; faction: Faction; card: string; target?: string | null };
 
 // ---------- grafo ----------
 export const SYS = Object.fromEntries(SYSTEMS.map(s => [s.id, s]));
@@ -81,7 +98,7 @@ function shuffle<T>(s: GameState, a: T[]): T[] { for (let i = a.length - 1; i > 
 const blankStats = (): Stats => ({ missionsOk: 0, missionsFail: 0, shipsDestroyed: 0, combatsWon: 0, opposed: 0 });
 
 export const BASE_ROSTER: Record<Faction, string[]> = { liga: LEADERS.filter(l => l.faction === 'liga' && !l.exp).map(l => l.id), heg: LEADERS.filter(l => l.faction === 'heg' && !l.exp).map(l => l.id) };
-export function newGame(seed: number, opts: { exp?: boolean; map?: MapDef } = {}): GameState {
+export function newGame(seed: number, opts: { exp?: boolean; map?: MapDef; fuga?: FugaCfg; crew?: string[] } = {}): GameState {
   const map = opts.map ?? CLASSIC; const s0 = { map };
   const ships: GameState['ships'] = {}; const loyalty: GameState['loyalty'] = {};
   for (const s of T(s0).systems) { ships[s.id] = { liga: START_SHIPS[s.id]?.liga ?? 0, heg: START_SHIPS[s.id]?.heg ?? 0 }; loyalty[s.id] = s.loyal; }
@@ -99,7 +116,77 @@ export function newGame(seed: number, opts: { exp?: boolean; map?: MapDef } = {}
   g.planDeck = { liga: shuffle(g, PLANS.filter(p => p.faction === 'liga').map(p => p.id)), heg: shuffle(g, PLANS.filter(p => p.faction === 'heg').map(p => p.id)) };
   g.plans = { liga: [], heg: [] }; g.plansDone = { liga: [], heg: [] }; g.rs = blankRS();
   for (const f of ['liga', 'heg'] as Faction[]) drawPlans(g, f);
+  if (opts.fuga) {
+    const F = opts.fuga;
+    g.fuga = { ...structuredClone(F), hand: [], pile: shuffle(g, [...F.deck]), discard: [], energy: F.energyMax, echo: null, echoSig: null, ghost: false, ambush: 0, cascoGain: 0, eclipse: false, cancelled: false, played: [] };
+    g.hopeGoal = 99; g.exp = false; g.phase = 'farol';
+    g.roster = { liga: [...(opts.crew ?? BASE_ROSTER.liga)], heg: [...BASE_ROSTER.heg] };
+    g.ships[HEG_CAPITAL].heg += F.rank;
+    // nas partidas curtas da Fuga não há planos secretos: as cartas fazem esse papel
+    g.plans = { liga: [], heg: [] }; g.planDeck = { liga: [], heg: [] };
+  }
   return g;
+}
+export const fugaRounds = (s: { fuga?: { maxRounds: number } }) => s.fuga?.maxRounds ?? RULES.maxRounds;
+/** Custo real de uma carta: melhorada −1, líder de moral alta −1, de moral baixa +1. */
+export function cardCost(F: FugaCfg, id: string): number {
+  const c = cardOf(id); const m = c.leader ? F.moral?.[c.leader] : undefined;
+  return Math.max(0, c.cost - (upgraded(id) ? 1 : 0) - (m === 'alta' ? 1 : 0) + (m === 'baixa' ? 1 : 0));
+}
+function drawCards(s: GameState, n: number) {
+  const F = s.fuga!;
+  for (let i = 0; i < n; i++) {
+    if (!F.pile.length) { F.pile = shuffle(s, F.discard); F.discard = []; }
+    const c = F.pile.shift(); if (c) F.hand.push(c);
+  }
+}
+/** Alvos legais de uma carta (vista da Liga). */
+export function cardTargets(s: Q & { fuga?: FugaState }, id: string): string[] {
+  const c = cardOf(id); const t = T(s); const far = s.farol;
+  switch (c.target) {
+    case 'none': return [];
+    case 'farolAdj': return far ? t.adj[far].filter(x => s.ships[x].heg === 0 && !isBlocked(s, x)) : [];
+    case 'decoy': return t.farolOptions.filter(x => x !== far);
+    case 'convert': return t.ids.filter(x => s.ships[x].heg === 0 && s.loyalty[x] !== 'liga');
+    case 'hegNear': return t.ids.filter(x => s.ships[x].heg > 0 && [x, ...t.adj[x]].some(y => s.ships[y].liga > 0));
+    case 'ligaShips': return t.ids.filter(x => s.ships[x].liga > 0);
+  }
+}
+function moveFarol(s: GameState, to: string, quiet: boolean) {
+  const from = s.farol!; const F = s.fuga!;
+  s.ships[to].liga += s.ships[from].liga; s.ships[from].liga = 0; s.farol = to;
+  s.probeDeck = s.probeDeck.filter(x => x !== to); if (T(s).farolOptions.includes(from)) s.probeDeck.push(from);
+  const was = s.farolRevealed; s.farolRevealed = false;
+  ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', system: to, text: `O Farol saltou de ${T(s).sys[from].name} para ${T(s).sys[to].name}${was ? ' e voltou a esconder-se' : ''}.` });
+  if (quiet) { ev(s, { vis: 'heg', kind: 'efeito', faction: 'liga', text: was ? 'O Farol desapareceu do radar.' : 'Nada nos sensores.' }); return; }
+  const rn = REG[T(s).sys[from].region];
+  s.intel.heg.push({ kind: 'sinal', round: s.round, region: T(s).sys[from].region });
+  if (F.counters.includes('rasto-quente')) {
+    s.intel.heg.push({ kind: 'rastro', round: s.round, system: from, systems: [from, ...T(s).adj[from]] });
+    ev(s, { vis: 'heg', kind: 'sinal', faction: 'liga', system: from, text: `O Caçador farejou o salto: o Farol saiu de ${T(s).sys[from].name} para um vizinho.` });
+    ev(s, { vis: 'liga', kind: 'efeito', faction: 'heg', text: 'O Caçador apanhou o rasto exato do salto.' });
+  } else ev(s, { vis: 'heg', kind: 'sinal', faction: 'liga', text: `O Farol saltou: ficou rasto na ${rn}.` });
+}
+const REG: Record<string, string> = { interior: 'Anel Interior', media: 'Faixa Média', orla: 'Orla' };
+function playCard(s: GameState, id: string, target: string | null) {
+  const F = s.fuga!; const c = cardOf(id);
+  const at = (x: string) => T(s).sys[x].name;
+  switch (c.id) {
+    case 'saltar': moveFarol(s, target!, F.ghost); F.ghost = false; break;
+    case 'salto-emergencia': moveFarol(s, target!, true); break;
+    case 'reforcos': s.ships[s.farol!].liga += 1; ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', system: s.farol!, text: '+1 nave no Farol.' }); ev(s, { vis: 'heg', kind: 'efeito', faction: 'liga', text: 'A Liga reforçou o Farol escondido.' }); break;
+    case 'casco-soldado': s.ships[s.farol!].liga += 1; F.cascoGain++; ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', system: s.farol!, text: 'O Saul soldou um casco: +1 nave no Farol.' }); break;
+    case 'ruido': s.despiste = true; ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', text: 'O próximo sinal vai sair errado.' }); break;
+    case 'sabotar': s.ships[target!].heg -= 1; s.stats.liga.shipsDestroyed++; ev(s, { vis: 'all', kind: 'efeito', faction: 'liga', system: target!, text: `Sabotagem: uma nave da Hegemonia explodiu em ${at(target!)}.` }); break;
+    case 'emboscada': F.ambush += 2; ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', text: 'Emboscada armada: +2 dados no próximo combate em que defendes.' }); break;
+    case 'vigia': drawCards(s, 2); ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', text: 'A Ilda vigiou as rotas: +2 cartas.' }); break;
+    case 'falso-farol': F.echo = target!; F.echoSig = target!; ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', system: target!, text: `Eco do Farol posto em ${at(target!)}.` }); break;
+    case 'radio-pirata': { const n = Math.min(2, T(s).adj[s.farol!].filter(x => s.loyalty[x] === 'liga').length); ev(s, { vis: 'all', kind: 'efeito', faction: 'liga', text: `Rádio Pirata: Esperança +${n}.` }); addHope(s, n, 'Rádio Pirata'); break; }
+    case 'rota-fantasma': F.ghost = true; ev(s, { vis: 'liga', kind: 'efeito', faction: 'liga', text: 'O próximo movimento do Farol não deixa rasto.' }); break;
+    case 'aliciar': s.loyalty[target!] = 'liga'; ev(s, { vis: 'all', kind: 'efeito', faction: 'liga', system: target!, text: `${at(target!)} juntou-se à Liga. Esperança +1.` }); addHope(s, 1, 'Aliciar'); break;
+    case 'eclipse': F.eclipse = true; ev(s, { vis: 'all', kind: 'efeito', faction: 'liga', text: 'Eclipse: a Hegemonia não lança sondas na próxima renovação.' }); break;
+    case 'frota-escondida': s.ships[target!].liga += 2; ev(s, { vis: s.farol === target ? 'liga' : 'all', kind: 'efeito', faction: 'liga', system: target!, text: `+2 naves da Liga em ${at(target!)}.` }); break;
+  }
 }
 function drawPlans(s: GameState, f: Faction) {
   while (s.plans![f].length < RULES.plansHand && s.planDeck![f].length) s.plans![f].push(s.planDeck![f].shift()!);
@@ -182,12 +269,16 @@ export function apply(prev: GameState, a: Action): GameState {
     case 'placeFarol': {
       if (s.phase !== 'farol') throw new Error('Fora de fase.');
       if (!T(s).farolOptions.includes(a.system)) throw new Error('O Farol não pode ficar num sistema leal à Hegemonia.');
+      if (s.fuga?.objective === 'saida' && s.fuga.exit && T(s).dist[a.system][s.fuga.exit] < 2) throw new Error('Esconde o Farol a pelo menos 2 saltos da saída.');
       s.farol = a.system; s.ships[a.system].liga += RULES.farolStart + (leadersOf('liga', s).some(l => l.id === 'saul') ? 1 : 0);
       s.probeDeck = shuffle(s, T(s).farolOptions.filter(x => x !== a.system));
+      if (s.fuga?.counters.includes('olhos-orla')) s.probeDeck = [...s.probeDeck.filter(x => T(s).sys[x].region === 'orla'), ...s.probeDeck.filter(x => T(s).sys[x].region !== 'orla')];
+      if (s.fuga) drawCards(s, s.fuga.draw);
       s.phase = 'assign';
       ev(s, { vis: 'liga', kind: 'farol', faction: 'liga', system: a.system, text: `O Farol foi escondido em ${T(s).sys[a.system].name}.` });
       ev(s, { vis: 'heg', kind: 'farol', faction: 'liga', text: 'A Liga escondeu o Farol algures na galáxia.' });
       signal(s); // sinal inicial
+      for (let i = 0; i < (s.fuga?.probes ?? 0); i++) probe(s, 'Sonda');
       return s;
     }
     case 'assign': {
@@ -205,6 +296,25 @@ export function apply(prev: GameState, a: Action): GameState {
       for (const lid of seen) s.used[lid] = true;
       ev(s, { vis: 'all', kind: 'selar', faction: a.faction, text: `${a.faction === 'liga' ? 'A Liga' : 'A Hegemonia'} selou ordens com ${seen.size} líder${seen.size === 1 ? '' : 'es'} em missão.` });
       if (s.sealed.liga && s.sealed.heg) { s.phase = 'command'; s.turn = 'liga'; s.passed = { liga: false, heg: false }; settleTurn(s); }
+      return s;
+    }
+    case 'card': {
+      const F = s.fuga;
+      if (!F || a.faction !== 'liga') throw new Error('Não há cartas nesta partida.');
+      if (!(s.phase === 'assign' || (s.phase === 'command' && s.turn === 'liga'))) throw new Error('Agora não podes jogar cartas.');
+      const i = F.hand.indexOf(a.card); if (i < 0) throw new Error('Essa carta não está na tua mão.');
+      const cost = cardCost(F, a.card); if (cost > F.energy) throw new Error('Falta energia.');
+      const c = cardOf(a.card); let target: string | null = null;
+      if (c.target !== 'none') { if (!a.target || !cardTargets(s, a.card).includes(a.target)) throw new Error('Alvo inválido para esta carta.'); target = a.target; }
+      F.hand.splice(i, 1); F.discard.push(a.card); F.energy -= cost; F.played.push(c.id);
+      if (TRUQUES.includes(c.id) && F.counters.includes('contra-espionagem') && !F.cancelled) {
+        F.cancelled = true;
+        ev(s, { vis: 'all', kind: 'carta', faction: 'liga', card: c.id, text: `O Caçador anulou ${c.name}: já conhecia esse truque.` });
+        return s;
+      }
+      ev(s, { vis: 'liga', kind: 'carta', faction: 'liga', card: c.id, text: `Jogaste ${c.name}.` });
+      if (c.kind !== 'truque') ev(s, { vis: 'heg', kind: 'carta', faction: 'liga', card: c.id, text: `A Liga jogou ${c.name}.` });
+      playCard(s, a.card, target);
       return s;
     }
     case 'pass': {
@@ -300,7 +410,8 @@ function resolveMission(s: GameState, f: Faction, mid: string, target: string | 
     case 'despiste': s.despiste = true; ev(s, { vis: 'liga', kind: 'efeito', faction: f, text: 'O próximo sinal da Hegemonia vai apontar para a região errada.' }); ev(s, { vis: 'heg', kind: 'efeito', faction: f, text: 'A Liga baralhou as comunicações. Desconfia do próximo sinal.' }); break;
     case 'angariar': s.queue.push({ faction: 'liga', count: 1, ready: s.round + 1 }); ev(s, { vis: 'all', kind: 'efeito', faction: f, text: `A Liga angariou 1 nave, pronta na ronda ${s.round + 1}.` }); break;
     case 'varrimento': {
-      const area = [target!, ...T(s).adjAll[target!]]; const hit = !!s.farol && area.includes(s.farol) && !(s.plans && traitOf(s.farol) === 'gruta');
+      const area = [target!, ...T(s).adjAll[target!]]; let hit = !!s.farol && area.includes(s.farol) && !(s.plans && traitOf(s.farol) === 'gruta');
+      if (!hit && s.fuga?.echo && area.includes(s.fuga.echo)) { hit = true; s.fuga.echo = null; }
       s.intel.heg.push({ kind: 'varrimento', round: s.round, system: target!, systems: area, hit });
       ev(s, { vis: 'heg', kind: 'efeito', faction: f, system: target!, text: hit ? `Varrimento positivo: o Farol está em ${T(s).sys[target!].name} ou num vizinho!` : `Varrimento negativo: o Farol não está em ${T(s).sys[target!].name} nem nos vizinhos.` });
       ev(s, { vis: 'liga', kind: 'efeito', faction: f, system: target!, text: hit ? 'O varrimento apanhou o sinal do Farol.' : 'O varrimento não encontrou nada.' });
@@ -350,7 +461,8 @@ function signal(s: GameState) {
   if (!s.farol) return;
   const truth = T(s).sys[s.farol].region; const regions: RegionId[] = ['interior', 'media', 'orla'];
   const honest = !s.despiste && rand(s) < RULES.signalTruth;
-  const wrong = regions.filter(r => r !== truth); const region = honest ? truth : wrong[Math.floor(rand(s) * wrong.length)];
+  const wrong = regions.filter(r => r !== truth); let region = honest ? truth : wrong[Math.floor(rand(s) * wrong.length)];
+  if (s.fuga?.echoSig) { region = T(s).sys[s.fuga.echoSig].region; s.fuga.echoSig = null; }
   s.intel.heg.push({ kind: 'sinal', round: s.round, region });
   const rn = { interior: 'Anel Interior', media: 'Faixa Média', orla: 'Orla' }[region];
   ev(s, { vis: 'heg', kind: 'sinal', faction: 'heg', text: `Sinal intercetado: o Farol parece estar na ${rn}. Fiável 2 vezes em 3.` });
@@ -367,7 +479,8 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
   const startHeg = s.ships[sys].heg; const start = { att: s.ships[sys][attacker], def: s.ships[sys][defender] };
   for (let r = 0; r < RULES.maxCombatRounds && s.ships[sys].liga > 0 && s.ships[sys].heg > 0 || (r === 0 && isFarol && attacker === 'heg' && s.ships[sys].heg > 0); r++) {
     const fort = s.plans && traitOf(sys) === 'fortaleza' ? RULES.fortressDice : 0;
-    const dice = (f: Faction) => Math.min(RULES.maxShipDice, s.ships[sys][f]) + lead(f) + (f === 'liga' ? shield : 0) + (f === defender ? fort : 0);
+    const amb = s.fuga && defender === 'liga' ? s.fuga.ambush : 0;
+    const dice = (f: Faction) => Math.min(RULES.maxShipDice, s.ships[sys][f]) + lead(f) + (f === 'liga' ? shield + (f === defender ? amb : 0) : 0) + (f === defender ? fort : 0);
     const att = roll(s, dice(attacker)), def = roll(s, dice(defender));
     const h = (x: number[]) => x.filter(v => v >= RULES.combatHit).length;
     const defLoss = Math.min(s.ships[sys][defender], h(att)), attLoss = Math.min(s.ships[sys][attacker], h(def));
@@ -376,6 +489,8 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
     if (s.rs) { s.rs[attacker].kills += defLoss; s.rs[defender].kills += attLoss; }
     rounds.push({ att, def, attLoss, defLoss });
   }
+  if (s.fuga && defender === 'liga') s.fuga.ambush = 0;
+  const who = leadersOf('liga', s).filter(l => s.leaderAt[l.id] === sys).map(l => l.id);
   let winner: Faction | null = null;
   if (s.ships[sys].liga > 0 && s.ships[sys].heg === 0) winner = 'liga';
   else if (s.ships[sys].heg > 0 && s.ships[sys].liga === 0) winner = 'heg';
@@ -384,7 +499,7 @@ function combat(s: GameState, sys: string, attacker: Faction, source: string) {
   const name = T(s).sys[sys].name;
   const text = winner === null ? `Combate em ${name}: as duas frotas foram destruídas.`
     : `Combate em ${name}: ${winner === 'liga' ? 'a Liga' : 'a Hegemonia'} ${winner === attacker ? 'venceu' : 'resistiu'}.`;
-  ev(s, { vis: 'all', kind: 'combate', faction: attacker, system: sys, text, combat: { system: sys, attacker, rounds, winner, farol: isFarol, start } });
+  ev(s, { vis: 'all', kind: 'combate', faction: attacker, system: sys, text, who, combat: { system: sys, attacker, rounds, winner, farol: isFarol, start } });
   if (startHeg > 0 && s.ships[sys].heg === 0 && winner === 'liga' && RULES.combatHope) addHope(s, RULES.combatHope, `Vitória da Liga em ${name}`);
 }
 
@@ -402,7 +517,12 @@ function settleTurn(s: GameState) {
 function refresh(s: GameState) {
   ev(s, { vis: 'all', kind: 'renovacao', text: `Renovação da ronda ${s.round}.` });
   scorePlans(s); if (s.winner) return;
-  if (s.round >= RULES.maxRounds) {
+  if (s.fuga && s.round >= s.fuga.maxRounds) {
+    if (s.fuga.objective === 'saida' && s.farol !== s.fuga.exit) win(s, 'heg', 'O Farol não chegou ao ponto de salto a tempo.', `Fim da ronda ${s.round} longe da saída`);
+    else win(s, 'liga', s.fuga.objective === 'saida' ? 'O Farol chegou ao ponto de salto e escapou.' : 'O Farol aguentou: a patrulha perdeu-lhe o rasto.', `Fim da ronda ${s.round}`);
+    return;
+  }
+  if (!s.fuga && s.round >= RULES.maxRounds) {
     if (RULES.endWinner === 'heg') win(s, 'heg', 'O cerco fechou-se antes de a esperança se espalhar.', `Fim da ronda ${s.round} com Esperança ${s.hope}`);
     else win(s, 'liga', 'O Farol resistiu escondido até ao fim: a Hegemonia desistiu da caça.', `Fim da ronda ${s.round} sem o Farol tomado`);
     return;
@@ -413,7 +533,9 @@ function refresh(s: GameState) {
   s.queue = s.queue.filter(q => q.ready !== s.round);
   const hegAnt = s.plans ? withTrait(s, 'antena').filter(id => controls(hegCtx(s), 'heg', id)) : [];
   const ligaAnt = s.plans ? withTrait(s, 'antena').filter(id => controls(s, 'liga', id) && !(id === s.farol && !s.farolRevealed)) : [];
-  for (let i = 0; i < RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes + hegAnt.length; i++) probe(s, i >= RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes ? 'Antena' : 'Sonda');
+  const fugaP = s.fuga ? (s.fuga.eclipse ? -99 : (s.fuga.rank >= 2 ? 1 : 0) + (s.fuga.probes ?? 0)) : 0;
+  if (s.fuga?.eclipse) { s.fuga.eclipse = false; ev(s, { vis: 'all', kind: 'efeito', text: 'O Eclipse cegou as sondas da Hegemonia.' }); }
+  for (let i = 0; i < RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes + hegAnt.length + fugaP; i++) probe(s, i >= RULES.probesPerRound + (s.exp ? 1 : 0) - s.skipProbes ? 'Antena' : 'Sonda');
   if (ligaAnt.length) { s.despiste = true; ev(s, { vis: 'all', kind: 'poder', faction: 'liga', system: ligaAnt[0], text: `A Liga controla a Antena de ${T(s).sys[ligaAnt[0]].name}: o sinal desta ronda vem baralhado.` }); }
   if (s.skipProbes) ev(s, { vis: 'all', kind: 'efeito', text: 'As rotas falsas custaram uma sonda à Hegemonia.' });
   s.skipProbes = 0;
@@ -437,7 +559,8 @@ function refresh(s: GameState) {
   }
   if (s.rs) s.rs = blankRS();
   s.round++; s.phase = 'assign'; s.turn = 'liga'; s.passed = { liga: false, heg: false };
-  ev(s, { vis: 'all', kind: 'ronda', text: `Começa a ronda ${s.round} de ${RULES.maxRounds}.` });
+  if (s.fuga) { const F = s.fuga; F.discard.push(...F.hand); F.hand = []; F.energy = F.energyMax; F.cancelled = false; drawCards(s, F.draw); }
+  ev(s, { vis: 'all', kind: 'ronda', text: `Começa a ronda ${s.round} de ${fugaRounds(s)}.` });
   storm(s);
 }
 /** O que a Hegemonia vê: o Farol escondido não tem naves. Os efeitos da Hegemonia usam isto para não denunciarem o Farol. */
@@ -490,6 +613,8 @@ export interface View {
   /** v2: os meus planos (secretos), quantos tem o rival, os cumpridos (públicos) e o balanço da ronda. */
   myPlans: string[]; rivalPlans: number; plansDone: Record<Faction, string[]>; rs: Record<Faction, RoundStats>; v2: boolean;
   /** Só no fim: tudo o que estava escondido, para a revelação. */
+  maxRounds?: number;
+  fuga?: { objective: 'aguentar' | 'saida'; exit?: string; maxRounds: number; rank: number; counters: string[]; hand?: string[]; energy?: number; energyMax?: number; pile?: number; discard?: number; echo?: string | null; ghost?: boolean; ambush?: number; moral?: FugaCfg['moral'] };
   reveal?: { farol: string | null; log: GameEvent[]; plans: Record<Faction, string[]>; probes: string[]; sweeps: Intel[]; signals: Intel[] };
 }
 export function viewFor(s: GameState, me: Faction): View {
@@ -514,6 +639,9 @@ export function viewFor(s: GameState, me: Faction): View {
     hopeGoal: s.hopeGoal, exp: s.exp, roster: structuredClone(s.roster), blocked: { ...s.blocked }, usedOnce: [...s.usedOnce],
     map: s.map ?? CLASSIC, closed: [...(s.closed ?? [])],
     myPlans: [...(s.plans?.[me] ?? [])], rivalPlans: s.plans?.[rival].length ?? 0, plansDone: structuredClone(s.plansDone ?? { liga: [], heg: [] }), rs: structuredClone(s.rs ?? blankRS()), v2: !!s.plans,
+    maxRounds: fugaRounds(s),
+    fuga: s.fuga ? { objective: s.fuga.objective, exit: s.fuga.exit, maxRounds: s.fuga.maxRounds, rank: s.fuga.rank, counters: [...s.fuga.counters],
+      ...(me === 'liga' ? { hand: [...s.fuga.hand], energy: s.fuga.energy, energyMax: s.fuga.energyMax, pile: s.fuga.pile.length, discard: s.fuga.discard.length, echo: s.fuga.echo, ghost: s.fuga.ghost, ambush: s.fuga.ambush, moral: { ...(s.fuga.moral ?? {}) } } : {}) } : undefined,
     reveal: s.winner ? { farol: s.farol, log: s.log.map(e => ({ ...e })), plans: structuredClone(s.plans ?? { liga: [], heg: [] }), probes: s.intel.heg.filter(i => i.kind === 'sonda').map(i => i.system!), sweeps: s.intel.heg.filter(i => i.kind === 'varrimento').map(i => ({ ...i })), signals: s.intel.heg.filter(i => i.kind === 'sinal').map(i => ({ ...i })) } : undefined,
   };
 }

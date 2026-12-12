@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { RULES, REGIONS, Faction, other } from '../data/regras';
 import { M, setMap } from './mapctx';
-import { View, GameEvent, Action, LEAD, MIS, leadersOf, poolOf, missionsOf, reserve, missionTargets, moveSources, activationTargets, opposers } from '../engine/game';
+import { View, GameEvent, Action, LEAD, MIS, leadersOf, poolOf, missionsOf, reserve, missionTargets, moveSources, activationTargets, opposers, cardTargets, cardCost } from '../engine/game';
+import { CardFace, cardCfg } from './fuga/Cartas';
+import { cardOf } from '../data/cartas';
 import { belief } from '../engine/bot';
 import { SeatView } from '../engine/modes';
 import { GalaxyMap } from './Map';
@@ -31,7 +33,7 @@ export function revealableV(v: View, mine: Set<string>): string[] {
 type Overlay =
   | { k: 'assign' } | { k: 'reveal' } | { k: 'activate'; target: string } | { k: 'oppose' }
   | { k: 'combat'; ev: GameEvent } | { k: 'refresh'; evs: GameEvent[]; round: number } | { k: 'log' } | { k: 'pause' }
-  | { k: 'system'; id: string } | { k: 'leader'; id: string } | { k: 'plans' } | { k: 'hint' } | null;
+  | { k: 'system'; id: string } | { k: 'leader'; id: string } | { k: 'plans' } | { k: 'hint' } | { k: 'card'; id: string } | null;
 
 export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, onBlock, room, coach, onCoachDone, endExtra, rematchLabel, onUndo }: { onUndo?: () => void; endExtra?: React.ReactNode; rematchLabel?: string; sv: Extract<SeatView, { mode: 'equipas' }>; act: (a: Action) => void; settings: Settings; setSettings: (s: Settings) => void; onExit: () => void; onRematch: () => void; onBlock?: (b: boolean) => void; room?: React.ReactNode; coach?: boolean; onCoachDone?: () => void }) {
   const me = sv.team as Faction; const bot = other(me); const view = sv.v; const mine = new Set(sv.myLeaders);
@@ -40,6 +42,10 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   const [ov, setOv] = useState<Overlay>(null);
   const [fresh, setFresh] = useState(0);
   const [ping, setPing] = useState<{ id: string; key: number } | null>(null);
+  const [cardT, setCardT] = useState<string | null>(null);
+  const F = view.fuga;
+  const cardPhase = !!F?.hand && !view.winner && (view.phase === 'assign' || (view.phase === 'command' && view.turn === 'liga'));
+  useEffect(() => { if (cardT && (!cardPhase || !F?.hand?.includes(cardT))) setCardT(null); }, [cardPhase, F?.hand?.length]);
   const [summary, setSummary] = useState<string[] | null>(null);
   const turnMark = useRef(0); const wasMyTurn = useRef(false);
   const [flights, setFlights] = useState<{ id: string; from: string; to: string; color: string }[]>([]);
@@ -58,7 +64,7 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
       playFor(e, me);
       if (e.faction && e.faction !== me && e.system && ['mover', 'revelar', 'efeito', 'combate', 'revelar-farol'].includes(e.kind)) setPing({ id: e.system, key: e.seq });
       if (e.kind === 'mover' && e.from && e.system) { const f = { id: `f${e.seq}`, from: e.from, to: e.system, color: e.faction === 'liga' ? '#D7773F' : '#c66b7a' }; setFlights(x => [...x, f]); setTimeout(() => setFlights(x => x.filter(y => y.id !== f.id)), 1700); }
-      if (e.kind === 'combate' && e.combat) queue.current.push({ k: 'combat', ev: e });
+      if (e.kind === 'combate' && e.combat) { queue.current.push({ k: 'combat', ev: e }); if (!settings.brief) { window.dispatchEvent(new CustomEvent('mapcmd', { detail: { focus: e.combat.system } })); setTimeout(() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'reset' })), 2600); } }
     }
     setFresh(f => f + 1);
     if (block && block.length && !view.winner) { sound.produce(); queue.current.push({ k: 'refresh', evs: block, round: view.round - 1 }); }
@@ -95,7 +101,8 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
   const myTurn = view.phase === 'command' && view.turn === me && !view.passed[me];
   const myRes = reserve(view, me).filter(l => mine.has(l.id));
   const canMove = myTurn && myRes.length > 0;
-  const actTargets = canMove ? new Set(activationTargets(view, me)) : new Set<string>();
+  const cardMarks = cardT ? new Set(cardTargets(view as any, cardT)) : null;
+  const actTargets = cardMarks ?? (canMove ? new Set(activationTargets(view, me)) : new Set<string>());
   const heat = me === 'heg' && !view.farolRevealed ? belief(view) : undefined;
   const elim = me === 'heg' ? new Set(view.intel.filter(i => i.kind === 'sonda').map(i => i.system!)) : undefined;
   const lastSignal = me === 'heg' ? [...view.intel].reverse().find(i => i.kind === 'sinal')?.region ?? null : null;
@@ -149,8 +156,9 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
       <div data-coach="goal" style={{ borderRadius: 14 }}><GoalStrip view={view} me={me} onOpen={() => setOv({ k: 'plans' })} /></div>
 
       <div className="board" data-coach="map">
-        <GalaxyMap view={view} selected={sel} onSelect={id => { setSel(id === sel ? null : id); sound.select(); }}
-          marks={actTargets} sources={sources} eliminated={elim} heat={heat} signalRegion={lastSignal} flights={flights} ping={ping} />
+        <GalaxyMap view={view} selected={sel} onSelect={id => { if (cardT && cardMarks) { if (cardMarks.has(id)) { act({ type: 'card', faction: 'liga', card: cardT, target: id }); setCardT(null); sound.success(); } return; } setSel(id === sel ? null : id); sound.select(); }}
+          marks={actTargets} sources={cardT ? undefined : sources} eliminated={elim} heat={heat} signalRegion={lastSignal} flights={flights} ping={ping} exit={F?.objective === 'saida' ? F.exit : undefined} />
+        {cardT && <div className="card-aim" role="status"><span>Toca num sistema marcado para <b>{cardOf(cardT).name}</b></span><button className="btn sec" onClick={() => setCardT(null)}>Cancelar</button></div>}
         <div className="map-tools">
           <button aria-label="Aproximar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'in' }))}>+</button>
           <button aria-label="Afastar" onClick={() => window.dispatchEvent(new CustomEvent('mapcmd', { detail: 'out' }))}>−</button>
@@ -162,6 +170,11 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
         <span className={`dot ${lastEv?.faction ?? ''}`} /><span className="t">{lastEv?.text ?? 'A partida começou.'}</span><span className="all">Registo</span>
       </button>
 
+      {F?.hand && !view.winner && <div className="hand" data-coach="hand" aria-label="As tuas cartas">
+        <span className="energy" aria-label={`Energia ${F.energy} de ${F.energyMax}`}>{Array.from({ length: F.energyMax ?? 3 }, (_, i) => <i key={i} className={i < (F.energy ?? 0) ? 'on' : ''} />)}</span>
+        {F.hand.length ? F.hand.map((c, i) => { const cost = cardCost(cardCfg(F), c); const ok = cardPhase && cost <= (F.energy ?? 0); return <button key={c + i} className={`mini-card ${cardOf(c).kind} ${ok ? '' : 'off'} ${cardT === c ? 'aim' : ''}`} onClick={() => setOv({ k: 'card', id: c })}><b>{cost}</b><span>{cardOf(c).name}</span></button>; }) : <span className="hand-empty">Sem cartas nesta ronda</span>}
+        <span className="pile" aria-label={`${F.pile} no baralho, ${F.discard} usadas`}>{F.pile}</span>
+      </div>}
       <div className="console" data-coach="console">
         <div className="c-head"><h3>{title}</h3><div className="meta">{meta ?? (myQueue ? <span className="chip">Fila +{myQueue}</span> : null)}<Info title={title}><p>{body}</p><p className="lead-in">{advice(view, me, heat)}</p></Info>{selS && <button className="chip" style={{ border: 0, cursor: 'pointer' }} onClick={() => setOv({ k: 'system', id: selS.id })}>Ficha</button>}</div></div>
         {err && <p className="c-body" role="alert" style={{ color: '#ffb4a0' }}>{err}</p>}
@@ -193,6 +206,13 @@ export function FarolGame({ sv, act, settings, setSettings, onExit, onRematch, o
       {ov?.k === 'hint' && <HintSheet view={view} action={hintAction} canDo={hintCanDo} onClose={() => setOv(null)} onDo={() => { if (hintAction) { act(hintAction); if (hintAction.type === 'assign') sound.seal(); } setOv(null); setSel(null); }} />}
       {ov?.k === 'system' && <SystemSheet view={view} id={ov.id} onClose={() => setOv(null)} />}
       {ov?.k === 'leader' && <LeaderSheet id={ov.id} onClose={() => setOv(null)} />}
+      {ov?.k === 'card' && F && (() => {
+        const c = ov.id; const cost = cardCost(cardCfg(F), c); const needs = cardOf(c).target !== 'none'; const ts = needs ? cardTargets(view as any, c) : [];
+        const why = !cardPhase ? (view.phase === 'command' ? 'Espera pela tua vez.' : 'Agora não se jogam cartas.') : cost > (F.energy ?? 0) ? `Falta energia (tens ${F.energy}).` : needs && !ts.length ? 'Não há alvos para esta carta agora.' : null;
+        return <Sheet title={cardOf(c).name} onClose={() => setOv(null)} foot={<button className="btn wide" disabled={!!why} onClick={() => { if (needs) { setCardT(c); setSel(null); } else { act({ type: 'card', faction: 'liga', card: c }); sound.success(); } setOv(null); }}>{why ?? (needs ? 'Escolher o alvo' : `Jogar · ${cost} de energia`)}</button>}>
+          <CardFace id={c} cost={cost} />
+        </Sheet>;
+      })()}
       {ov?.k === 'pause' && <Sheet title="Pausa" onClose={() => setOv(null)} foot={<><button className="btn sec" onClick={onExit}>Sair</button><button className="btn" onClick={() => setOv(null)}>Continuar</button></>} two>
         <p className="lead-in">A partida fica guardada neste aparelho.</p>
         <Toggle label="Som" hint="Efeitos e ambiente" on={settings.sound} onChange={v => setSettings({ ...settings, sound: v })} />
@@ -215,11 +235,11 @@ function Scoreboard({ view, me, onMenu, onLog }: { view: View; me: Faction; onMe
       <button className="icon-btn" aria-label="Pausa" onClick={onMenu}>{Icon.menu}</button>
       <div className={`team liga ${turnF === 'liga' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#D7773F' }} aria-label={`Liga: Esperança ${view.hope} de ${view.hopeGoal}`}>
         <span className="nm"><b className={me === 'liga' ? 'mine' : ''}>{me === 'liga' ? 'Liga · tu' : 'Liga'}</b></span>
-        <div className="meter">{Array.from({ length: view.hopeGoal }, (_, i) => <i key={i} className={i < view.hope ? 'on' : ''} />)}</div>
-        <span className="val"><span className="w">Esperança </span><b>{view.hope}/{view.hopeGoal}</b></span>
+        {view.fuga ? <div className="meter">{Array.from({ length: Math.min(10, Math.max(view.hope, 5)) }, (_, i) => <i key={i} className={i < view.hope ? 'on' : ''} />)}</div> : <div className="meter">{Array.from({ length: view.hopeGoal }, (_, i) => <i key={i} className={i < view.hope ? 'on' : ''} />)}</div>}
+        <span className="val"><span className="w">Esperança </span><b>{view.fuga ? view.hope : `${view.hope}/${view.hopeGoal}`}</b></span>
       </div>
-      <div className="dial" aria-label={`Ronda ${view.round} de ${RULES.maxRounds}`}>
-        <div className="n">{view.round}<span className="of">/{RULES.maxRounds}</span></div>
+      <div className="dial" aria-label={`Ronda ${view.round} de ${view.maxRounds ?? RULES.maxRounds}`}>
+        <div className="n">{view.round}<span className="of">/{view.maxRounds ?? RULES.maxRounds}</span></div>
         <div className="phase-icons" aria-label={['Atribuição', 'Comando', 'Renovação'][phase]}>{PHASE_ICONS.map((ic, i) => <i key={i} className={i === phase ? 'on' : ''}>{ic}</i>)}</div>
       </div>
       <div className={`team heg ${turnF === 'heg' ? 'turn' : ''}`} style={{ ['--tc' as any]: '#c66b7a' }} aria-label={`Hegemonia: ${used} sondas de ${PROBES}`}>
@@ -273,7 +293,9 @@ function advice(v: View, me: Faction, heat?: Record<string, number>): string {
   const threat = M().systems.filter(s => v.ships[s.id].heg > 0).map(s => ({ s, d: M().dist[f][s.id] })).sort((a, b) => a.d - b.d)[0];
   if (threat && threat.d <= 2) return `Naves da Hegemonia em ${threat.s.name}, a ${threat.d} salto${threat.d > 1 ? 's' : ''} do Farol. Reforça-o ou deixa alguém de reserva.`;
   if (v.phase === 'assign') return 'Propaganda dá Esperança. Guarda um líder com Intriga para travar as missões do rival.';
-  return `Faltam ${view.hopeGoal - v.hope} de Esperança, ou aguentar até ao fim da ronda ${RULES.maxRounds}.`;
+  if (v.fuga?.objective === 'saida' && v.fuga.exit) { const d = M().dist[f][v.fuga.exit]; return d === 0 ? 'O Farol está na saída. Aguenta até ao fim da ronda.' : `A saída está a ${d} salto${d > 1 ? 's' : ''}. Joga Saltar para lá chegar.`; }
+  if (v.fuga) return `Aguenta o Farol até ao fim da ronda ${v.maxRounds}. As cartas ajudam a esconder e a reforçar.`;
+  return `Faltam ${view.hopeGoal - v.hope} de Esperança, ou aguentar até ao fim da ronda ${view.maxRounds ?? RULES.maxRounds}.`;
 }
 
 // ================= Folhas =================
@@ -460,11 +482,13 @@ function LeaderSheet({ id, onClose }: { id: string; onClose: () => void }) {
 function FarolPick({ view, me, onPick, coachEl }: { view: View; me: Faction; onPick: (id: string) => void; room?: React.ReactNode; coachEl?: React.ReactNode }) {
   const [sel, setSel] = useState<string | null>(null);
   if (me === 'heg') return <section className="scr"><div className="end-top"><Lume size={96} className="lume-hero" /><h1>A caça vai começar</h1><p className="sub">A Liga está a esconder o Farol. O primeiro sinal chega já a seguir.</p></div></section>;
-  const opts = new Set(M().farolOptions);
+  const F = view.fuga; const ex = F?.objective === 'saida' ? F.exit : undefined;
+  const opts = new Set(M().farolOptions.filter(id => !ex || M().dist[id][ex] >= 2));
   return (
     <section className="scr">
       <div className="bar"><span /><h2>Esconde o Farol</h2><span /></div>
-      <div className="board"><GalaxyMap view={view} selected={sel} onSelect={id => { if (opts.has(id)) { setSel(id); sound.select(); } }} marks={opts} /></div>
+      {F && <div className="fuga-goal" role="status"><b>{ex ? 'Objetivo: chegar à saída' : 'Objetivo: aguentar'}</b><span>{ex ? `Leva o Farol até ${M().sys[ex].name} (marcada com SAÍDA) até ao fim da ronda ${F.maxRounds}. Tem de começar a 2 saltos ou mais; usa as cartas Saltar.` : `Mantém o Farol escondido até ao fim da ronda ${F.maxRounds}.`}{F.rank > 0 ? ` O Caçador trouxe mais ${F.rank} nave${F.rank > 1 ? 's' : ''}.` : ''}</span></div>}
+      <div className="board"><GalaxyMap view={view} selected={sel} onSelect={id => { if (opts.has(id)) { setSel(id); sound.select(); } }} marks={opts} exit={ex} /></div>
       <div className="console">
         <div className="c-head"><h3>{sel ? M().sys[sel].name : 'Onde fica o Farol?'}</h3>{sel && <div className="meta">{view.v2 && traitLabel(sel) && <span className="chip trait"><TraitGlyph t={traitOf(sel)!} size={12} />{traitLabel(sel)!.name}</span>}<span className="chip">{REGIONS[M().sys[sel].region]}</span><span className="chip">{M().dist.coroa[sel]} saltos da capital</span></div>}</div>
         <p className="c-body">{sel ? (view.v2 && traitLabel(sel) ? `${traitLabel(sel)!.text} ` : '') + M().sys[sel].lore : 'Só tu vês esta escolha. Longe do Anel Interior é mais seguro; mais perto do centro chegas depressa a todo o lado.'}</p>

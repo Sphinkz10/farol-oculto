@@ -1,3 +1,4 @@
+import { topo } from '../data/mapas';
 // Ajudas da v2: meta sempre à vista, planos secretos, poderes dos planetas, sugestões e probabilidades.
 import React from 'react';
 import { Faction, RULES, TRAITS, TraitId, traitOf, PLAN_REWARD, other } from '../data/regras';
@@ -23,11 +24,12 @@ export const traitLabel = (id: string) => { const t = traitOf(id); return t ? TR
 
 // ---------- meta e planos ----------
 export function goalText(v: View, me: Faction): string {
-  const left = RULES.maxRounds - v.round + 1;
-  if (me === 'liga') return `Chega a ${v.hopeGoal} de Esperança ou aguenta o Farol escondido até ao fim da ronda ${RULES.maxRounds}.`;
-  if (v.farolRevealed) return `O Farol foi descoberto: toma-o antes do fim da ronda ${RULES.maxRounds} (${left === 1 ? 'última ronda' : `faltam ${left} rondas`}).`;
+  const left = (v.maxRounds ?? RULES.maxRounds) - v.round + 1;
+  if (me === 'liga' && v.fuga) return v.fuga.objective === 'saida' && v.fuga.exit ? `Leva o Farol até à saída em ${topo(v).sys[v.fuga.exit].name} até ao fim da ronda ${v.maxRounds}. O Saltar move-o.` : `Aguenta o Farol escondido até ao fim da ronda ${v.maxRounds}.`;
+  if (me === 'liga') return `Chega a ${v.hopeGoal} de Esperança ou aguenta o Farol escondido até ao fim da ronda ${(v.maxRounds ?? RULES.maxRounds)}.`;
+  if (v.farolRevealed) return `O Farol foi descoberto: toma-o antes do fim da ronda ${(v.maxRounds ?? RULES.maxRounds)} (${left === 1 ? 'última ronda' : `faltam ${left} rondas`}).`;
   const live = Object.values(belief(v)).filter(p => p > 0.001).length;
-  return `Encontra e toma o Farol antes do fim da ronda ${RULES.maxRounds}. Ainda há ${live} esconderijo${live === 1 ? '' : 's'} possíve${live === 1 ? 'l' : 'is'}.`;
+  return `Encontra e toma o Farol antes do fim da ronda ${(v.maxRounds ?? RULES.maxRounds)}. Ainda há ${live} esconderijo${live === 1 ? '' : 's'} possíve${live === 1 ? 'l' : 'is'}.`;
 }
 
 export function GoalStrip({ view, me, onOpen }: { view: View; me: Faction; onOpen: () => void }) {

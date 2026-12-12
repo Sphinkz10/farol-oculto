@@ -16,13 +16,14 @@ interface Props {
   cargo?: Record<string, number>;
   flights?: { id: string; from: string; to: string; color: string }[];
   ping?: { id: string; key: number } | null;
+  exit?: string;
 }
 const W = 360, H = 540;
 
 function seeded(n: number) { let t = n; return () => { t = (t * 1664525 + 1013904223) >>> 0; return t / 4294967296; }; }
 const STARS = (() => { const r = seeded(9); return Array.from({ length: 140 }, () => ({ x: r() * W, y: r() * H, s: r() * 1.3 + 0.2, o: r() * 0.7 + 0.2 })); })();
 
-export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated, heat, signalRegion, style = 'A', interactive = true, tokens, cargo, flights, ping }: Props) {
+export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated, heat, signalRegion, style = 'A', interactive = true, tokens, cargo, flights, ping, exit }: Props) {
   const [tf, setTf] = useState({ k: 1, x: 0, y: 0 });
   const svgRef = useRef<SVGSVGElement>(null);
   const ptrs = useRef(new Map<number, { x: number; y: number }>());
@@ -96,7 +97,7 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
           </React.Fragment>
         ))}
       </defs>
-      <g transform={`translate(${W / 2 + tf.x} ${H / 2 + tf.y}) scale(${tf.k}) translate(${-W / 2} ${-H / 2})`} style={{ transition: drag.current ? 'none' : 'transform .25s ease' }}>
+      <g style={{ transform: `translate(${W / 2 + tf.x}px, ${H / 2 + tf.y}px) scale(${tf.k}) translate(${-W / 2}px, ${-H / 2}px)`, transition: drag.current?.moved ? 'none' : 'transform .5s cubic-bezier(.2,.7,.2,1)' }}>
         {/* mesa: fundo, grelha, anéis de alcance e zonas das regiões */}
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#tbl)" />
         {Array.from({ length: 16 }, (_, i) => <path key={'gx' + i} d={`M${-30 + i * 30} -60 V${H + 60}`} stroke={HOLO} strokeOpacity=".06" />)}
@@ -176,6 +177,11 @@ export function GalaxyMap({ view, selected, onSelect, marks, sources, eliminated
             </g>
           </g>;
         })}
+        {exit && T.sys[exit] && <g className="exit-mark" pointerEvents="none" transform={`translate(${T.sys[exit].x} ${T.sys[exit].y})`}>
+          <circle r={30} fill="none" stroke="#7fd8ff" strokeWidth="2.5" strokeDasharray="6 5" className="mark-spin" />
+          <circle r={38} fill="none" stroke="#7fd8ff" strokeOpacity=".35" strokeWidth="1.5" />
+          <text y={-44} textAnchor="middle" fontSize={15 * ui} fontWeight="800" fill="#bfeeff" style={{ letterSpacing: '.14em' }}>SAÍDA</text>
+        </g>}
         {ping && T.sys[ping.id] && <circle key={ping.key} className="ping" cx={T.sys[ping.id].x} cy={T.sys[ping.id].y} r={22} fill="none" stroke={view.me === 'liga' ? '#ff4d5e' : '#ffb547'} strokeWidth="3" pointerEvents="none" />}
         <rect x={-200} y={-200} width={W + 400} height={H + 400} fill="url(#vign)" pointerEvents="none" />
       </g>

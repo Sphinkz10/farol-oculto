@@ -1,7 +1,7 @@
 // Contrato comum aos três modos: pessoa → lugar → frota/fação → equipa vencedora.
 // Usado igual pelo cliente (solo) e pelo servidor (salas). A versão das regras fica guardada na partida.
 import { Faction, other, LEADERS } from '../data/regras';
-import { GameState, Action, View, newGame, apply, viewFor, leadersOf } from './game';
+import { GameState, Action, View, newGame, apply, viewFor, leadersOf , FugaCfg } from './game';
 import { decide, Difficulty, PersonaId } from './bot';
 import { MapKind, mapFor } from '../data/mapas';
 import { CState, CAction, CView, newContracts, applyC, viewC, botC, TEAMS } from './contratos';
@@ -65,10 +65,10 @@ function owners(seats: Seat[], roster?: Record<Faction, string[]>): Record<strin
   return o;
 }
 
-export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind; mapSeed?: number | null; persona?: PersonaId } = {}): Match {
+export function createMatch(mode: Mode, seats: Seat[], seed: number, diff: Difficulty = 'veterano', opts: { exp?: boolean; map?: MapKind; mapSeed?: number | null; persona?: PersonaId; fuga?: FugaCfg; crew?: string[] } = {}): Match {
   const m: Match = { mode, version: RULES_VERSION, seed, seats, diff, ...(opts.persona && opts.persona !== 'estratega' ? { persona: opts.persona } : {}), exp: !!opts.exp && mode === 'equipas', map: opts.map ?? 'classico', mapSeed: opts.map === 'aleatorio' ? opts.mapSeed ?? null : null };
   const map = mapFor(m.map, seed, m.mapSeed);
-  if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp, map }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
+  if (mode === 'equipas') { m.farol = newGame(seed, { exp: m.exp, map, fuga: opts.fuga, crew: opts.crew }); m.owners = owners(seats, m.farol.roster); m.partial = {}; }
   else m.rotas = newContracts(mode, seed, seats.map(s => s.team), seats.map(s => s.name), map);
   return normalizeBotOwners(m);
 }

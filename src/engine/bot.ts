@@ -66,7 +66,8 @@ export function decide(v: View, seed: number, diff: Difficulty = 'veterano', per
     return { type: 'draft', faction: me, leaders: pick.map(l => l.id) };
   }
   if (v.phase === 'farol' && me === 'liga') {
-    const opts = M(v).farolOptions.map(id => ({ a: id, s: M(v).dist.coroa[id] * 1.2 + r() * 3 + (v.v2 && traitOf(id) === 'gruta' ? 1.5 : 0) + (v.v2 && traitOf(id) === 'fortaleza' ? 1 : 0) }));
+    const ex = v.fuga?.objective === 'saida' ? v.fuga.exit : undefined;
+    const opts = M(v).farolOptions.filter(id => !ex || M(v).dist[id][ex] >= 2).map(id => ({ a: id, s: M(v).dist.coroa[id] * 1.2 + r() * 3 + (v.v2 && traitOf(id) === 'gruta' ? 1.5 : 0) + (v.v2 && traitOf(id) === 'fortaleza' ? 1 : 0) - (ex ? Math.max(0, M(v).dist[id][ex] - 2) * 2.5 : 0) }));
     return { type: 'placeFarol', system: pick(opts)! };
   }
 
@@ -199,7 +200,7 @@ function scoreHegMove(v: View, t: string, src: string): number {
   if (src === 'coroa' && n <= 2) s -= 0.6;
   if (v.loyalty[src] === 'heg' && v.ships[src].heg <= n && (b[t] ?? 0) < 0.25 && v.round < 5) s -= 0.9; // não deixar sistemas leais vazios à mercê da Propaganda
   if (n === 1) s -= 0.5;
-  if (v.round >= RULES.maxRounds - 1 && v.hope >= v.hopeGoal - 1) s += liga > 0 ? 1 : 0;
+  if (v.round >= (v.maxRounds ?? RULES.maxRounds) - 1 && v.hope >= v.hopeGoal - 1) s += liga > 0 ? 1 : 0;
   if (liga === 0) s += (planWants(v)[t] ?? 0) * TUNE.hegPlan * P.plan;
   return s;
 }

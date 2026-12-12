@@ -34,14 +34,14 @@ export interface Resume { label: string; detail: string; go: () => void }
 const TabIcon: Record<Tab, React.ReactNode> = { inicio: I.home, academia: I.book, elenco: I.crew, feitos: I.medal, opcoes: I.cog };
 const TABS: [Tab, string][] = [['inicio', 'Início'], ['academia', 'Academia'], ['elenco', 'Elenco'], ['feitos', 'Feitos'], ['opcoes', 'Opções']];
 
-export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme, onWeekly, onCampaign, turns = 0 }: { turns?: number; onCampaign: () => void;
+export function Home({ tab, setTab, resume, online, tutorialDone, settings, setSettings, onFriends, onSolo, onCode, onTraining, onResetTutorial, version, theme, setTheme, onWeekly, onCampaign, onFuga, turns = 0 }: { onFuga: () => void; turns?: number; onCampaign: () => void;
   tab: Tab; setTab: (t: Tab) => void; resume: Resume | null; online: boolean; tutorialDone: boolean; settings: Settings; setSettings: (s: Settings) => void;
   onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onResetTutorial: () => void; version: string; theme: ThemeId; setTheme: (t: ThemeId) => void; onWeekly: (seed: number) => void;
 }) {
   return (
     <section className="scr home">
       <div className="home-body">
-        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} onWeekly={onWeekly} onCampaign={onCampaign} turns={turns} onProfile={() => setTab('feitos')} onOptions={() => setTab('opcoes')} />}
+        {tab === 'inicio' && <Inicio resume={resume} online={online} tutorialDone={tutorialDone} onFriends={onFriends} onSolo={onSolo} onCode={onCode} onTraining={onTraining} onWeekly={onWeekly} onCampaign={onCampaign} onFuga={onFuga} turns={turns} onProfile={() => setTab('feitos')} onOptions={() => setTab('opcoes')} />}
         {tab === 'feitos' && <Feitos />}
         {tab === 'academia' && <Academia tutorialDone={tutorialDone} onTraining={onTraining} />}
         {tab === 'elenco' && <Elenco />}
@@ -74,7 +74,7 @@ export function weekly(now = new Date()) {
   return { seed: h >>> 0, daysLeft: 7 - day };
 }
 
-function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining, onWeekly, onProfile, onOptions, onCampaign, turns }: { turns: number; onCampaign: () => void; resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onWeekly: (seed: number) => void; onProfile: () => void; onOptions: () => void }) {
+function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTraining, onWeekly, onProfile, onOptions, onCampaign, onFuga, turns }: { onFuga: () => void; turns: number; onCampaign: () => void; resume: Resume | null; online: boolean; tutorialDone: boolean; onFriends: () => void; onSolo: () => void; onCode: () => void; onTraining: () => void; onWeekly: (seed: number) => void; onProfile: () => void; onOptions: () => void }) {
   const p = loadProfile(); const L = levelOf(p.xp); const w = weekly();
   return (
     <>
@@ -88,6 +88,7 @@ function Inicio({ resume, online, tutorialDone, onFriends, onSolo, onCode, onTra
         <AppUpdate />
         {resume && <button className="resume" onClick={resume.go}><span className="tx"><b>{resume.label}</b><span>{resume.detail}</span></span><span className="go">Retomar</span></button>}
         <button className="week" onClick={() => onWeekly(w.seed)}><span className="led c" /><span><b>Galáxia da semana</b><span>Todos jogam o mesmo mapa · {w.daysLeft === 1 ? 'último dia' : `${w.daysLeft} dias`}</span></span><span className="code">{formatCode(galaxyCode(w.seed))}</span></button>
+        <button className="fuga-tile" onClick={onFuga}><span className="ft-new">Novo</span><b>A Fuga do Farol</b><span>Leva o Farol pela galáxia, com cartas, encontros e um Caçador que aprende contigo.</span></button>
         <div className="tiles">
           <button className="tile campanha" onClick={onCampaign}><span className="ti">{I.star}</span><span className="k">{totalStars() ? `${totalStars()} de ${CAMPAIGN.length * 3} estrelas` : `${CAMPAIGN.length} missões contra rivais com estilo`}</span><span className="cap">Campanha</span></button>
           <button className="tile amigos" onClick={onFriends} disabled={!online}><span className="ti">{I.crew}</span><span className="k">{!online ? 'Sem ligação' : turns ? (turns === 1 ? 'É a tua vez numa sala' : `A tua vez em ${turns} salas`) : 'Salas online'}</span>{turns > 0 && <span className="badge-n">{turns}</span>}<span className="cap">Com amigos</span></button>
